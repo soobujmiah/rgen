@@ -17,7 +17,7 @@ def flutterVersionName = localProperties.getProperty('flutter.versionName') ?: '
 
 android {
     namespace "com.soobujmiah.rgen"
-    compileSdk = 36
+    compileSdk = 35
     ndkVersion flutter.ndkVersion
 
     compileOptions {
@@ -56,5 +56,5 @@ flutter {
 }
 
 dependencies {
-    implementation "org.jetbrains.kotlin:kotlin-stdlib:1.9.22"
+    implementation "org.jetbrains.kotlin:kotlin-stdlib:2.1.0"
 }
