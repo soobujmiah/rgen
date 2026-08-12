@@ -10,8 +10,9 @@ dependencies:
   flutter:
     sdk: flutter
   cupertino_icons: ^1.0.8
-  pdf: ^3.10.8
+  syncfusion_flutter_pdf: ^26.2.11
   printing: ^5.13.1
+  pdf: ^3.10.8
   path_provider: ^2.1.2
   file_picker: ^8.0.0
   csv: ^5.1.1
