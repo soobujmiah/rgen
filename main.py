@@ -1,0 +1,267 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+====================================================================
+ SHC - Unified Document Generator (CLI)
+ All-in-One Generator for:
+  1. Internship Completion Certificate (Single & Bulk CSV)
+  2. Rabeya Education Family Class Routine (Custom Date)
+ Compatible with Linux & Android Termux (Pure English Interface)
+====================================================================
+"""
+
+import os
+import sys
+import datetime
+from modules.certificate_engine import (
+    generate_certificate,
+    export_to_device_storage as export_certificate,
+    BASE_DIR
+)
+from modules.routine_engine import (
+    generate_routine,
+    export_to_device_storage as export_routine
+)
+
+class Colors:
+    HEADER = '\033[95m'
+    BLUE = '\033[94m'
+    CYAN = '\033[96m'
+    GREEN = '\033[92m'
+    YELLOW = '\033[93m'
+    RED = '\033[91m'
+    BOLD = '\033[1m'
+    UNDERLINE = '\033[4m'
+    END = '\033[0m'
+
+def print_banner():
+    if sys.stdout.isatty() and os.environ.get('TERM'):
+        os.system('clear' if os.name == 'posix' else 'cls')
+    banner = f"""
+{Colors.CYAN}{Colors.BOLD}╔═══════════════════════════════════════════════════════════════════╗
+║              SHC - UNIFIED DOCUMENT GENERATOR                     ║
+║         1. Internship Certificate | 2. Class Routine              ║
+║                 (Termux & Linux Terminal Edition)                 ║
+╚═══════════════════════════════════════════════════════════════════╝{Colors.END}
+"""
+    print(banner)
+
+def get_input(prompt_text, default="", required=True):
+    if default:
+        display_prompt = f"{Colors.BOLD}{prompt_text}{Colors.END} [{Colors.YELLOW}{default}{Colors.END}]: "
+    else:
+        display_prompt = f"{Colors.BOLD}{prompt_text}{Colors.END}: "
+        
+    while True:
+        try:
+            val = input(display_prompt).strip()
+        except (KeyboardInterrupt, EOFError):
+            print(f"\n{Colors.RED}[!] Operation cancelled.{Colors.END}")
+            sys.exit(0)
+            
+        if not val and default:
+            return default
+        if not val and required:
+            print(f"{Colors.RED}  [!] This field is required. Please enter a valid value.{Colors.END}")
+            continue
+        return val
+
+# ==========================================
+# 1. INTERNSHIP CERTIFICATE GENERATION FLOW
+# ==========================================
+def prompt_certificate_data():
+    print(f"\n{Colors.GREEN}{Colors.BOLD}▶ Step-by-Step Certificate Information Entry:{Colors.END}\n")
+    data = {}
+    
+    data['sl_no'] = get_input("1. Serial Number (SL NO) [Press Enter to leave blank]", default="", required=False)
+    data['student_name'] = get_input("2. Student Full Name [e.g. Md. Chaleh Ahammad]", default="", required=True)
+    data['father_name'] = get_input("3. Father's Name [e.g. Rejaul Karim]", default="", required=True)
+    data['mother_name'] = get_input("4. Mother's Name [e.g. Chaleha Begum]", default="", required=True)
+    data['reg_no'] = get_input("5. Registration Number (Reg No) [e.g. 9292]", default="", required=True)
+    data['roll_no'] = get_input("6. Roll Number (Roll No) [e.g. 23900416]", default="", required=True)
+    data['session'] = get_input("7. Session [e.g. 2021-22]", default="2021-22", required=True)
+    data['institute_name'] = get_input("8. Institute Name & Address", default="Rabeya Community Paramedic Institute, Savar, Dhaka, Bangladesh", required=True)
+    data['course_name'] = get_input("9. Course Name", default="Community Paramedic Training Course", required=True)
+    data['held_date'] = get_input("10. Course Held Month-Year", default="NOVEMBER-2023", required=True)
+    data['period_text'] = get_input("11. Internship Period Text", default="03 (Three) Months.", required=True)
+    
+    print(f"\n{Colors.CYAN}--- Placement & Training Dates ---{Colors.END}")
+    data['placement'] = get_input("12. Placement Ward", default="Emergency, Indoor & Outdoor", required=True)
+    data['from_date'] = get_input("13. Training From Date [DD-MM-YYYY]", default="03-11-2025", required=True)
+    data['to_date'] = get_input("14. Training To Date [DD-MM-YYYY]", default="02-02-2026", required=True)
+    data['total_months'] = get_input("15. Total Months", default="03 (Three)", required=True)
+    
+    today_str = datetime.datetime.now().strftime("%d-%m-%Y")
+    data['date'] = get_input("16. Issue Date [Press Enter for dashed line]", default=today_str, required=False)
+    
+    print(f"\n{Colors.CYAN}--- Training Evaluation / Rating ---{Colors.END}")
+    print("  [1] Good | [2] Very Good | [3] Excellent | [0] None")
+    rating_choice = get_input("17. Select Rating (1/2/3/0)", default="0", required=False)
+    rating_map = {"1": "Good", "2": "Very Good", "3": "Excellent", "0": ""}
+    data['rating'] = rating_map.get(rating_choice.strip(), "")
+    
+    return data
+
+def review_certificate_data(data):
+    while True:
+        print_banner()
+        print(f"{Colors.YELLOW}{Colors.BOLD}══════════════════ [ REVIEW & CONFIRMATION ] ══════════════════{Colors.END}\n")
+        fields = [
+            ("1. SL NO", data.get('sl_no') or "(Blank)"),
+            ("2. Student Name", data.get('student_name')),
+            ("3. Father's Name", data.get('father_name')),
+            ("4. Mother's Name", data.get('mother_name')),
+            ("5. Reg No", data.get('reg_no')),
+            ("6. Roll No", data.get('roll_no')),
+            ("7. Session", data.get('session')),
+            ("8. Institute Name", data.get('institute_name')),
+            ("9. Course Name", data.get('course_name')),
+            ("10. Held Date", data.get('held_date')),
+            ("11. Period Text", data.get('period_text')),
+            ("12. Placement", data.get('placement')),
+            ("13. From Date", data.get('from_date')),
+            ("14. To Date", data.get('to_date')),
+            ("15. Total Months", data.get('total_months')),
+            ("16. Issue Date", data.get('date') or "(Dashed Line)"),
+            ("17. Rating", data.get('rating') or "(None)"),
+        ]
+        for name, val in fields:
+            print(f" {Colors.CYAN}{name:<25}{Colors.END}: {Colors.BOLD}{val}{Colors.END}")
+            
+        print(f"\n{Colors.YELLOW}─────────────────────────────────────────────────────────────────{Colors.END}")
+        print(f"{Colors.GREEN}[1] Confirm & Generate Certificate PDF{Colors.END}")
+        print(f"{Colors.BLUE}[2] Edit a Field{Colors.END}")
+        print(f"{Colors.RED}[3] Cancel{Colors.END}")
+        
+        choice = input(f"\n{Colors.BOLD}Select option (1/2/3): {Colors.END}").strip()
+        if choice == '1':
+            return True
+        elif choice == '2':
+            edit_num = input(f"{Colors.BOLD}Enter field number (1-17): {Colors.END}").strip()
+            keys = [
+                'sl_no', 'student_name', 'father_name', 'mother_name',
+                'reg_no', 'roll_no', 'session', 'institute_name',
+                'course_name', 'held_date', 'period_text', 'placement',
+                'from_date', 'to_date', 'total_months', 'date', 'rating'
+            ]
+            try:
+                idx = int(edit_num) - 1
+                if 0 <= idx < len(keys):
+                    k = keys[idx]
+                    old_v = data.get(k, '')
+                    new_v = get_input(f"Enter new value for [{k}]", default=old_v, required=(k not in ['sl_no', 'date', 'rating']))
+                    data[k] = new_v
+            except ValueError:
+                pass
+        elif choice == '3':
+            return False
+
+def generate_single_certificate_flow():
+    print_banner()
+    data = prompt_certificate_data()
+    if not review_certificate_data(data):
+        print(f"\n{Colors.RED}[!] Cancelled.{Colors.END}")
+        return
+        
+    clean_name = "".join(c for c in data['student_name'] if c.isalnum() or c in (' ', '_', '-')).strip().replace(' ', '_')
+    if not clean_name:
+        clean_name = "Certificate"
+    filename = f"{clean_name}_Certificate.pdf"
+    
+    output_dir = os.path.join(BASE_DIR, "output", "certificates")
+    output_path = os.path.join(output_dir, filename)
+    
+    print(f"\n{Colors.CYAN}[*] Rendering Certificate PDF... Please wait...{Colors.END}")
+    try:
+        saved_file = generate_certificate(data, output_path)
+        size_kb = os.path.getsize(saved_file) / 1024.0
+        
+        print(f"\n{Colors.GREEN}{Colors.BOLD}✓ SUCCESS! Certificate generated successfully!{Colors.END}")
+        print(f"  {Colors.BOLD}Local Path :{Colors.END} {Colors.UNDERLINE}{saved_file}{Colors.END}")
+        print(f"  {Colors.BOLD}File Size  :{Colors.END} {size_kb:.1f} KB")
+        
+        exported_path = export_certificate(saved_file, subfolder="certificates", custom_filename=filename)
+        if exported_path:
+            print(f"  {Colors.GREEN}{Colors.BOLD}Phone Path :{Colors.END} {Colors.YELLOW}{Colors.BOLD}{exported_path}{Colors.END}")
+            print(f"  {Colors.CYAN}(Open File Manager ➔ Documents ➔ shc ➔ certificates){Colors.END}\n")
+    except Exception as e:
+        print(f"\n{Colors.RED}[X] Error: {e}{Colors.END}\n")
+
+# ==========================================
+# 2. CLASS ROUTINE GENERATION FLOW
+# ==========================================
+def generate_routine_flow():
+    print_banner()
+    print(f"{Colors.GREEN}{Colors.BOLD}▶ Class Routine Generator (Publishing Date Update):{Colors.END}\n")
+    
+    today_default = datetime.datetime.now().strftime("%d/%m/%Y")
+    date_input = get_input("Enter Publishing Date [DD/MM/YYYY]", default=today_default, required=True)
+    
+    safe_date = date_input.replace('/', '-').replace('\\', '-').strip()
+    filename = f"Class_Routine_{safe_date}.pdf"
+    
+    output_dir = os.path.join(BASE_DIR, "output", "routines")
+    output_path = os.path.join(output_dir, filename)
+    
+    print(f"\n{Colors.CYAN}[*] Rendering Class Routine PDF... Please wait...{Colors.END}")
+    try:
+        saved_file = generate_routine(date_input, output_path)
+        size_kb = os.path.getsize(saved_file) / 1024.0
+        
+        print(f"\n{Colors.GREEN}{Colors.BOLD}✓ SUCCESS! Class Routine generated successfully!{Colors.END}")
+        print(f"  {Colors.BOLD}Publishing Date :{Colors.END} {Colors.YELLOW}{date_input}{Colors.END}")
+        print(f"  {Colors.BOLD}Local Path      :{Colors.END} {Colors.UNDERLINE}{saved_file}{Colors.END}")
+        print(f"  {Colors.BOLD}File Size       :{Colors.END} {size_kb:.1f} KB")
+        
+        exported_path = export_routine(saved_file, subfolder="routines", custom_filename=filename)
+        if exported_path:
+            print(f"  {Colors.GREEN}{Colors.BOLD}Phone Storage   :{Colors.END} {Colors.YELLOW}{Colors.BOLD}{exported_path}{Colors.END}")
+            print(f"  {Colors.CYAN}(Open File Manager ➔ Documents ➔ shc ➔ routines){Colors.END}\n")
+    except Exception as e:
+        print(f"\n{Colors.RED}[X] Error: {e}{Colors.END}\n")
+
+# ==========================================
+# 3. MASTER MENU
+# ==========================================
+def main():
+    while True:
+        print_banner()
+        print(f"{Colors.BOLD}What would you like to generate?{Colors.END}\n")
+        print(f" {Colors.GREEN}[1]{Colors.END} Internship Completion Certificate (Step-by-Step Single Mode)")
+        print(f" {Colors.CYAN}[2]{Colors.END} Bulk Certificates from CSV (Batch Generation)")
+        print(f" {Colors.YELLOW}[3]{Colors.END} Class Routine (Update Publishing Date)")
+        print(f" {Colors.BLUE}[4]{Colors.END} Create/Reset Sample CSV Template Files")
+        print(f" {Colors.RED}[0]{Colors.END} Exit\n")
+        
+        choice = input(f"{Colors.BOLD}Select an option (1/2/3/4/0): {Colors.END}").strip()
+        
+        if choice == '1':
+            while True:
+                generate_single_certificate_flow()
+                cont = input(f"{Colors.BOLD}Generate another certificate? (y/n): {Colors.END}").strip().lower()
+                if cont != 'y':
+                    break
+        elif choice == '2':
+            import batch_certificate
+            batch_certificate.run_batch_mode()
+            input(f"\n{Colors.BOLD}Press Enter to return to main menu...{Colors.END}")
+        elif choice == '3':
+            while True:
+                generate_routine_flow()
+                cont = input(f"{Colors.BOLD}Generate another routine with different date? (y/n): {Colors.END}").strip().lower()
+                if cont != 'y':
+                    break
+        elif choice == '4':
+            import batch_certificate
+            batch_certificate.create_sample_csv()
+            input(f"\n{Colors.BOLD}Press Enter to return to main menu...{Colors.END}")
+        elif choice == '0':
+            print(f"\n{Colors.GREEN}Thank you for using SHC Studio! Goodbye.{Colors.END}\n")
+            break
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        print(f"\n{Colors.RED}Program terminated.{Colors.END}")
+        sys.exit(0)

@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.tmp.overlay.pdf
+output/certificates/*.pdf
+output/routines/*.pdf
+!output/certificates/.gitkeep
+!output/routines/.gitkeep
+.venv/
+env/
