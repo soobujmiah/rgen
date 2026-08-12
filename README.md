@@ -1,17 +1,19 @@
-# 🎓 RGEN - Unified Document Generator
-### All-in-One CLI Studio for Certificates & Class Routines (Termux & Linux)
+# 🎓 RGEN - Unified Document Studio
+### All-in-One Certificate & Class Routine Generator (Android App + Termux & Linux CLI)
 
-**RGEN** is a fast, offline, high-precision command-line document studio that allows you to select and generate both **Internship Completion Certificates** and **Class Routines** from a single repository.
+**RGEN** is a high-precision document generation studio designed to generate official **Internship Completion Certificates** and **Class Routines** with 100% vector design fidelity, original typography, watermarks, emblems, and doctor signatures.
 
-Optimized for **Android Termux** and **Linux (Ubuntu, Debian, Kali, Arch, etc.)**, it automatically exports all generated PDF files directly to your phone's storage (`/sdcard/Documents/rgen/`).
+This repository contains **BOTH**:
+1. 📱 **Native Android Mobile App (`android_app/`):** Full touch GUI with live PDF preview, form validation, direct WhatsApp/Messenger sharing, printing, and automatic storage export.
+2. 💻 **Python CLI Tool (`main.py`):** Ultra-fast, lightweight terminal program for Android Termux and Linux.
 
 ---
 
-## 🌟 Available Tools Inside RGEN
+## 🌟 Available Tools
 
-1. 📜 **Internship Completion Certificate (Single Mode):** Step-by-step interactive CLI prompt to create pixel-perfect medical/paramedic certificates with 100% exact design, emblems, watermark, and doctor signatures.
-2. 📊 **Bulk Certificates from CSV (Batch Mode):** Generate dozens or hundreds of student certificates in 1 second using spreadsheet/CSV files.
-3. 📅 **Class Routine Generator:** Instantly update and generate the official **Rabeya Education Family Class Routine** by entering any custom Publishing Date.
+1. 📜 **Internship Completion Certificate:** Single student step-by-step creation with exact government emblem, watermark, table formatting, and signatures.
+2. 📊 **Bulk CSV Batch Generator:** Generate dozens or hundreds of certificates at once in 1 second from a single spreadsheet/CSV file.
+3. 📅 **Class Routine Generator:** Update publishing date and generate the official Rabeya Education Family Class Routine PDF instantly.
 
 ---
 
@@ -19,42 +21,69 @@ Optimized for **Android Termux** and **Linux (Ubuntu, Debian, Kali, Arch, etc.)*
 
 ```text
 rgen/
+├── .github/
+│   └── workflows/
+│       └── build-apk.yml        # GitHub Actions workflow that auto-builds release APK
+├── android_app/                 # Native Android Flutter Mobile App
+│   ├── android/                 # Native Gradle & Android Manifest
+│   ├── lib/                     # Flutter UI, forms, live preview, PDF engines
+│   │   ├── main.dart
+│   │   ├── models/
+│   │   ├── screens/
+│   │   └── services/
+│   ├── assets/                  # Bundled vector templates & TTF fonts
+│   └── pubspec.yaml
 ├── assets/
 │   ├── fonts/                   # Official TrueType fonts (Noto Serif & Noto Sans)
-│   ├── images/                  # Bangladesh emblem, watermark, border, signatures
-│   ├── certificate_template.pdf # Base vector template for certificates
-│   └── routine_template.pdf     # Base vector template for class routines
+│   ├── images/                  # Emblems, watermarks, signatures
+│   ├── certificate_template.pdf # Vector base certificate template
+│   └── routine_template.pdf     # Vector base routine template
 ├── modules/
-│   ├── certificate_engine.py    # Core certificate rendering engine
-│   └── routine_engine.py        # Core routine rendering engine
+│   ├── certificate_engine.py    # Python certificate PDF engine
+│   └── routine_engine.py        # Python routine PDF engine
 ├── output/
-│   ├── certificates/            # Local folder for generated certificates
-│   └── routines/                # Local folder for generated routines
+│   ├── certificates/            # Local certificate output folder
+│   └── routines/                # Local routine output folder
 ├── main.py                      # Master interactive CLI selection menu
 ├── batch_certificate.py         # Dedicated CSV bulk certificate generator
 ├── bulk_students_example.csv    # Example CSV with 12 complete student records
 ├── students_template.csv        # Template CSV with 5 sample rows
 ├── empty_template.csv           # Blank CSV template for data entry
-├── setup.sh                     # One-click automated setup script
+├── setup.sh                     # One-click automated setup script for Termux & Linux
 ├── run.sh                       # Quick launcher script
 ├── requirements.txt             # Python dependencies
-├── .gitignore                   # Git ignore configuration
+├── .gitignore                   # Git ignore rules
 └── README.md                    # Documentation
 ```
 
 ---
 
-## 🚀 Installation Guide
+## 📱 Option A: Native Android App (.APK)
 
-### 1. Android Termux Setup
+### ⬇️ Download Pre-Built APK from GitHub:
+1. Open this repository on GitHub: **[https://github.com/soobujmiah/rgen](https://github.com/soobujmiah/rgen)**
+2. Click on the **Actions** tab at the top.
+3. Click on the latest **Build Android Release APK** workflow run.
+4. Under **Artifacts**, download `RGEN-Release-APK` and install it on your phone!
 
-Open Termux and run:
-
+### 🛠️ Build APK Locally (Using Flutter):
 ```bash
-# 1. Install prerequisites
+cd android_app
+flutter pub get
+flutter build apk --release
+```
+The APK installer will be generated at `android_app/build/app/outputs/flutter-apk/app-release.apk`.
+
+---
+
+## 💻 Option B: Termux (Android) & Linux CLI
+
+### 1. Android Termux Quick Start:
+```bash
+# 1. Update and install packages
 pkg update -y && pkg install -y git python python-pip clang libjpeg-turbo libpng freetype
 
-# 2. Clone your private RGEN repository
+# 2. Clone repository
 git clone https://github.com/soobujmiah/rgen.git
 
 # 3. Enter directory and run setup
@@ -68,10 +97,7 @@ python main.py
 
 ---
 
-### 2. Linux Setup (Ubuntu / Debian / Kali / Arch / Fedora)
-
-Open terminal and run:
-
+### 2. Linux Setup (Ubuntu / Debian / Kali / Arch / Fedora):
 ```bash
 # 1. Clone repository
 git clone https://github.com/soobujmiah/rgen.git
@@ -87,7 +113,7 @@ python3 main.py
 
 ---
 
-## 📖 How to Use
+## 📖 CLI Usage Menu
 
 When you run `python3 main.py`, the master menu appears:
 
@@ -105,28 +131,17 @@ What would you like to generate?
  [3] Class Routine (Update Publishing Date)
  [4] Create/Reset Sample CSV Template Files
  [0] Exit
-
-Select an option (1/2/3/4/0): 
 ```
-
-### Option 1: Internship Certificate
-Select `1` to enter student information field-by-field. The tool verifies with an in-terminal summary and generates the certificate immediately.
-
-### Option 2: Bulk CSV Certificates
-Select `2` or run `python3 batch_certificate.py bulk_students_example.csv` to generate certificates for all students listed in a CSV file.
-
-### Option 3: Class Routine
-Select `3` and enter the new publishing date (e.g. `15/08/2026`). The routine PDF will be generated in under 0.2 seconds.
 
 ---
 
-## 📱 Automatic Export to Phone Storage
+## 💾 Phone Storage Auto-Export Locations
 
-When running on Android Termux, generated files are automatically saved to your phone's Documents directory:
+All generated PDF files (from both the Android App and Termux CLI) are automatically saved to your phone's internal storage:
 - **Certificates:** `/sdcard/Documents/rgen/certificates/`
 - **Class Routines:** `/sdcard/Documents/rgen/routines/`
 
-*(Easily accessible in your phone's default File Manager ➔ Documents ➔ rgen)*
+*(Accessible directly in your phone's default File Manager ➔ Documents ➔ rgen)*
 
 ---
 
