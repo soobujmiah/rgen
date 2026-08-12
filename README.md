@@ -1,7 +1,7 @@
 # 🎓 RGEN - Unified Document Studio
 ### All-in-One Certificate & Class Routine Generator (Android App + Termux & Linux CLI)
 
-**RGEN** is a high-precision document generation studio designed to generate official **Internship Completion Certificates** and **Class Routines** with 100% vector design fidelity, original typography, watermarks, emblems, and doctor signatures.
+**RGEN** is an ultra-fast, high-precision document generation studio designed to generate official **Internship Completion Certificates** and **Class Routines** with 100% vector design fidelity, original typography, watermarks, emblems, and doctor signatures.
 
 This repository contains **BOTH**:
 1. 📱 **Native Android Mobile App (`android_app/`):** Full touch GUI with live PDF preview, form validation, direct WhatsApp/Messenger sharing, printing, and automatic storage export.
@@ -52,8 +52,9 @@ rgen/
 ├── setup.sh                     # One-click automated setup script for Termux & Linux
 ├── run.sh                       # Quick launcher script
 ├── requirements.txt             # Python dependencies
+├── DEVELOPER_GUIDE.md           # 🛠️ Complete technical guide for developers
 ├── .gitignore                   # Git ignore rules
-└── README.md                    # Documentation
+└── README.md                    # User manual
 ```
 
 ---
@@ -63,7 +64,7 @@ rgen/
 ### ⬇️ Download Pre-Built APK from GitHub:
 1. Open this repository on GitHub: **[https://github.com/soobujmiah/rgen](https://github.com/soobujmiah/rgen)**
 2. Click on the **Actions** tab at the top.
-3. Click on the latest **Build Android Release APK** workflow run.
+3. Click on the latest **Build Android Release APK** workflow run (with the green checkmark).
 4. Under **Artifacts**, download `RGEN-Release-APK` and install it on your phone!
 
 ### 🛠️ Build APK Locally (Using Flutter):
@@ -142,6 +143,13 @@ All generated PDF files (from both the Android App and Termux CLI) are automatic
 - **Class Routines:** `/sdcard/Documents/rgen/routines/`
 
 *(Accessible directly in your phone's default File Manager ➔ Documents ➔ rgen)*
+
+---
+
+## 🛠️ Adding New Tools & Extending the App
+
+Want to add new document templates (e.g. Admit Card, Marks Sheet, ID Card)?  
+👉 Read the **[DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md)** for a complete step-by-step tutorial with code boilerplates for both Python and Flutter!
 
 ---
 
