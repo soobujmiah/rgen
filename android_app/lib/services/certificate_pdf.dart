@@ -167,31 +167,33 @@ class CertificatePdfService {
               pw.Positioned(
                 left: 39.55,
                 top: 185.87,
-                width: 764.55,
-                child: pw.RichText(
-                  textAlign: pw.TextAlign.justify,
-                  text: pw.TextSpan(
-                    style: pw.TextStyle(font: serifItalic, fontSize: 12, lineSpacing: 4.5),
-                    children: [
-                      const pw.TextSpan(text: "       This is to Certify that "),
-                      pw.TextSpan(text: data.studentName, style: pw.TextStyle(font: serifBoldItalic)),
-                      const pw.TextSpan(text: ", Father’s Name: "),
-                      pw.TextSpan(text: data.fatherName, style: pw.TextStyle(font: serifBoldItalic)),
-                      const pw.TextSpan(text: ", Mother's Name: "),
-                      pw.TextSpan(text: data.motherName, style: pw.TextStyle(font: serifBoldItalic)),
-                      const pw.TextSpan(text: ", Reg No: "),
-                      pw.TextSpan(text: data.regNo, style: pw.TextStyle(font: serifBoldItalic)),
-                      const pw.TextSpan(text: ". Roll No: "),
-                      pw.TextSpan(text: data.rollNo, style: pw.TextStyle(font: serifBoldItalic)),
-                      const pw.TextSpan(text: ", Session: "),
-                      pw.TextSpan(text: data.session, style: pw.TextStyle(font: serifBoldItalic)),
-                      const pw.TextSpan(text: ", from Institute of "),
-                      pw.TextSpan(text: data.instituteName, style: pw.TextStyle(font: serifBoldItalic)),
-                      const pw.TextSpan(text: ". He/She has final year of "),
-                      pw.TextSpan(text: data.courseName, style: pw.TextStyle(font: serifBoldItalic)),
-                      pw.TextSpan(text: " held of ${data.heldDate} under the state Bangladesh Nursing & Midwifery Council. Completed his/her Scheduled in internship following Department/Ward for a period of "),
-                      pw.TextSpan(text: data.periodText, style: pw.TextStyle(font: serifBoldItalic)),
-                    ],
+                child: pw.SizedBox(
+                  width: 764.55,
+                  child: pw.RichText(
+                    textAlign: pw.TextAlign.justify,
+                    text: pw.TextSpan(
+                      style: pw.TextStyle(font: serifItalic, fontSize: 12, lineSpacing: 4.5),
+                      children: [
+                        const pw.TextSpan(text: "       This is to Certify that "),
+                        pw.TextSpan(text: data.studentName, style: pw.TextStyle(font: serifBoldItalic)),
+                        const pw.TextSpan(text: ", Father’s Name: "),
+                        pw.TextSpan(text: data.fatherName, style: pw.TextStyle(font: serifBoldItalic)),
+                        const pw.TextSpan(text: ", Mother's Name: "),
+                        pw.TextSpan(text: data.motherName, style: pw.TextStyle(font: serifBoldItalic)),
+                        const pw.TextSpan(text: ", Reg No: "),
+                        pw.TextSpan(text: data.regNo, style: pw.TextStyle(font: serifBoldItalic)),
+                        const pw.TextSpan(text: ". Roll No: "),
+                        pw.TextSpan(text: data.rollNo, style: pw.TextStyle(font: serifBoldItalic)),
+                        const pw.TextSpan(text: ", Session: "),
+                        pw.TextSpan(text: data.session, style: pw.TextStyle(font: serifBoldItalic)),
+                        const pw.TextSpan(text: ", from Institute of "),
+                        pw.TextSpan(text: data.instituteName, style: pw.TextStyle(font: serifBoldItalic)),
+                        const pw.TextSpan(text: ". He/She has final year of "),
+                        pw.TextSpan(text: data.courseName, style: pw.TextStyle(font: serifBoldItalic)),
+                        pw.TextSpan(text: " held of ${data.heldDate} under the state Bangladesh Nursing & Midwifery Council. Completed his/her Scheduled in internship following Department/Ward for a period of "),
+                        pw.TextSpan(text: data.periodText, style: pw.TextStyle(font: serifBoldItalic)),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -244,21 +246,25 @@ class CertificatePdfService {
               pw.Positioned(
                 left: 84.5,
                 top: 492.0,
-                width: 144.3,
-                child: pw.Container(height: 1.5, color: PdfColors.black),
+                child: pw.SizedBox(
+                  width: 144.3,
+                  child: pw.Container(height: 1.5, color: PdfColors.black),
+                ),
               ),
               pw.Positioned(
                 left: 49.4,
                 top: 495.32,
-                width: 216.5,
-                child: pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.center,
-                  children: [
-                    pw.Text("Dr. Md. Sydul Islam", style: pw.TextStyle(font: serifBoldItalic, fontSize: 12)),
-                    pw.Text("Residential Medical Officer (RMO)", style: pw.TextStyle(font: serifItalic, fontSize: 12)),
-                    pw.Text("Upazila Health Complex, Savar.", style: pw.TextStyle(font: serifItalic, fontSize: 12)),
-                    pw.Text("Dhaka-1340,Bangladesh", style: pw.TextStyle(font: serifItalic, fontSize: 12)),
-                  ],
+                child: pw.SizedBox(
+                  width: 216.5,
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.center,
+                    children: [
+                      pw.Text("Dr. Md. Sydul Islam", style: pw.TextStyle(font: serifBoldItalic, fontSize: 12)),
+                      pw.Text("Residential Medical Officer (RMO)", style: pw.TextStyle(font: serifItalic, fontSize: 12)),
+                      pw.Text("Upazila Health Complex, Savar.", style: pw.TextStyle(font: serifItalic, fontSize: 12)),
+                      pw.Text("Dhaka-1340,Bangladesh", style: pw.TextStyle(font: serifItalic, fontSize: 12)),
+                    ],
+                  ),
                 ),
               ),
 
@@ -274,21 +280,25 @@ class CertificatePdfService {
               pw.Positioned(
                 left: 610.15,
                 top: 494.8,
-                width: 169.3,
-                child: pw.Container(height: 1.5, color: PdfColors.black),
+                child: pw.SizedBox(
+                  width: 169.3,
+                  child: pw.Container(height: 1.5, color: PdfColors.black),
+                ),
               ),
               pw.Positioned(
                 left: 579.55,
                 top: 497.12,
-                width: 230.0,
-                child: pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.center,
-                  children: [
-                    pw.Text("Dr. Md. Tauhid-Al-Hasan", style: pw.TextStyle(font: serifBoldItalic, fontSize: 12)),
-                    pw.Text("Upazila Health & Family Planning Officer", style: pw.TextStyle(font: serifItalic, fontSize: 11)),
-                    pw.Text("Upazila Health Complex, Savar.", style: pw.TextStyle(font: serifItalic, fontSize: 12)),
-                    pw.Text("Dhaka-1340,Bangladesh", style: pw.TextStyle(font: serifItalic, fontSize: 12)),
-                  ],
+                child: pw.SizedBox(
+                  width: 230.0,
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.center,
+                    children: [
+                      pw.Text("Dr. Md. Tauhid-Al-Hasan", style: pw.TextStyle(font: serifBoldItalic, fontSize: 12)),
+                      pw.Text("Upazila Health & Family Planning Officer", style: pw.TextStyle(font: serifItalic, fontSize: 11)),
+                      pw.Text("Upazila Health Complex, Savar.", style: pw.TextStyle(font: serifItalic, fontSize: 12)),
+                      pw.Text("Dhaka-1340,Bangladesh", style: pw.TextStyle(font: serifItalic, fontSize: 12)),
+                    ],
+                  ),
                 ),
               ),
             ],
