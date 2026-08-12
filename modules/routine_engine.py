@@ -39,18 +39,18 @@ def register_fonts():
 
 def export_to_device_storage(pdf_path: str, subfolder: str = "routines", custom_filename: str = None) -> str:
     """
-    Automatically copies generated PDF to Android phone storage (Documents/shc/<subfolder>/).
+    Automatically copies generated PDF to Android phone storage (Documents/rgen/<subfolder>/).
     """
     filename = custom_filename or os.path.basename(pdf_path)
     
     candidate_roots = [
-        "/sdcard/Documents/shc",
-        "/sdcard/documents/shc",
+        "/sdcard/Documents/rgen",
+        "/sdcard/documents/rgen",
         "/sdcard/Documents/routine",
-        "/storage/emulated/0/Documents/shc",
-        os.path.expanduser("~/storage/shared/Documents/shc"),
-        "/sdcard/Download/shc",
-        os.path.expanduser("~/storage/downloads/shc"),
+        "/storage/emulated/0/Documents/rgen",
+        os.path.expanduser("~/storage/shared/Documents/rgen"),
+        "/sdcard/Download/rgen",
+        os.path.expanduser("~/storage/downloads/rgen"),
     ]
     
     for root in candidate_roots:

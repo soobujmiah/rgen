@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 ====================================================================
- SHC - Unified Document Generator (CLI)
+ RGEN - Unified Document Generator Studio (CLI)
  All-in-One Generator for:
   1. Internship Completion Certificate (Single & Bulk CSV)
   2. Rabeya Education Family Class Routine (Custom Date)
@@ -39,7 +39,7 @@ def print_banner():
         os.system('clear' if os.name == 'posix' else 'cls')
     banner = f"""
 {Colors.CYAN}{Colors.BOLD}╔═══════════════════════════════════════════════════════════════════╗
-║              SHC - UNIFIED DOCUMENT GENERATOR                     ║
+║              RGEN - UNIFIED DOCUMENT GENERATOR                    ║
 ║         1. Internship Certificate | 2. Class Routine              ║
 ║                 (Termux & Linux Terminal Edition)                 ║
 ╚═══════════════════════════════════════════════════════════════════╝{Colors.END}
@@ -183,7 +183,7 @@ def generate_single_certificate_flow():
         exported_path = export_certificate(saved_file, subfolder="certificates", custom_filename=filename)
         if exported_path:
             print(f"  {Colors.GREEN}{Colors.BOLD}Phone Path :{Colors.END} {Colors.YELLOW}{Colors.BOLD}{exported_path}{Colors.END}")
-            print(f"  {Colors.CYAN}(Open File Manager ➔ Documents ➔ shc ➔ certificates){Colors.END}\n")
+            print(f"  {Colors.CYAN}(Open File Manager ➔ Documents ➔ rgen ➔ certificates){Colors.END}\n")
     except Exception as e:
         print(f"\n{Colors.RED}[X] Error: {e}{Colors.END}\n")
 
@@ -216,7 +216,7 @@ def generate_routine_flow():
         exported_path = export_routine(saved_file, subfolder="routines", custom_filename=filename)
         if exported_path:
             print(f"  {Colors.GREEN}{Colors.BOLD}Phone Storage   :{Colors.END} {Colors.YELLOW}{Colors.BOLD}{exported_path}{Colors.END}")
-            print(f"  {Colors.CYAN}(Open File Manager ➔ Documents ➔ shc ➔ routines){Colors.END}\n")
+            print(f"  {Colors.CYAN}(Open File Manager ➔ Documents ➔ rgen ➔ routines){Colors.END}\n")
     except Exception as e:
         print(f"\n{Colors.RED}[X] Error: {e}{Colors.END}\n")
 
@@ -256,7 +256,7 @@ def main():
             batch_certificate.create_sample_csv()
             input(f"\n{Colors.BOLD}Press Enter to return to main menu...{Colors.END}")
         elif choice == '0':
-            print(f"\n{Colors.GREEN}Thank you for using SHC Studio! Goodbye.{Colors.END}\n")
+            print(f"\n{Colors.GREEN}Thank you for using RGEN Studio! Goodbye.{Colors.END}\n")
             break
 
 if __name__ == "__main__":

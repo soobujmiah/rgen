@@ -1,13 +1,13 @@
-# 🎓 SHC - Unified Document Generator
+# 🎓 RGEN - Unified Document Generator
 ### All-in-One CLI Studio for Certificates & Class Routines (Termux & Linux)
 
-**SHC** is a unified, offline, high-precision document generator that allows you to select and generate both **Internship Completion Certificates** and **Class Routines** from a single command-line interface.
+**RGEN** is a fast, offline, high-precision command-line document studio that allows you to select and generate both **Internship Completion Certificates** and **Class Routines** from a single repository.
 
-Optimized for **Android Termux** and **Linux (Ubuntu, Debian, Kali, Arch, etc.)**, it automatically exports all generated PDF files directly to your phone's storage (`/sdcard/Documents/shc/`).
+Optimized for **Android Termux** and **Linux (Ubuntu, Debian, Kali, Arch, etc.)**, it automatically exports all generated PDF files directly to your phone's storage (`/sdcard/Documents/rgen/`).
 
 ---
 
-## 🌟 Available Tools Inside SHC
+## 🌟 Available Tools Inside RGEN
 
 1. 📜 **Internship Completion Certificate (Single Mode):** Step-by-step interactive CLI prompt to create pixel-perfect medical/paramedic certificates with 100% exact design, emblems, watermark, and doctor signatures.
 2. 📊 **Bulk Certificates from CSV (Batch Mode):** Generate dozens or hundreds of student certificates in 1 second using spreadsheet/CSV files.
@@ -18,7 +18,7 @@ Optimized for **Android Termux** and **Linux (Ubuntu, Debian, Kali, Arch, etc.)*
 ## 📁 Repository Structure
 
 ```text
-shc/
+rgen/
 ├── assets/
 │   ├── fonts/                   # Official TrueType fonts (Noto Serif & Noto Sans)
 │   ├── images/                  # Bangladesh emblem, watermark, border, signatures
@@ -54,14 +54,14 @@ Open Termux and run:
 # 1. Install prerequisites
 pkg update -y && pkg install -y git python python-pip clang libjpeg-turbo libpng freetype
 
-# 2. Clone your private SHC repository
-git clone https://github.com/soobujmiah/shc.git
+# 2. Clone your private RGEN repository
+git clone https://github.com/soobujmiah/rgen.git
 
 # 3. Enter directory and run setup
-cd shc
+cd rgen
 bash setup.sh
 
-# 4. Launch the studio
+# 4. Launch the generator
 python main.py
 # or: ./run.sh
 ```
@@ -74,10 +74,10 @@ Open terminal and run:
 
 ```bash
 # 1. Clone repository
-git clone https://github.com/soobujmiah/shc.git
+git clone https://github.com/soobujmiah/rgen.git
 
 # 2. Enter directory and run setup
-cd shc
+cd rgen
 bash setup.sh
 
 # 3. Launch generator
@@ -93,7 +93,7 @@ When you run `python3 main.py`, the master menu appears:
 
 ```text
 ╔═══════════════════════════════════════════════════════════════════╗
-║              SHC - UNIFIED DOCUMENT GENERATOR                     ║
+║              RGEN - UNIFIED DOCUMENT GENERATOR                    ║
 ║         1. Internship Certificate | 2. Class Routine              ║
 ║                 (Termux & Linux Terminal Edition)                 ║
 ╚═══════════════════════════════════════════════════════════════════╝
@@ -105,6 +105,8 @@ What would you like to generate?
  [3] Class Routine (Update Publishing Date)
  [4] Create/Reset Sample CSV Template Files
  [0] Exit
+
+Select an option (1/2/3/4/0): 
 ```
 
 ### Option 1: Internship Certificate
@@ -121,10 +123,10 @@ Select `3` and enter the new publishing date (e.g. `15/08/2026`). The routine PD
 ## 📱 Automatic Export to Phone Storage
 
 When running on Android Termux, generated files are automatically saved to your phone's Documents directory:
-- **Certificates:** `/sdcard/Documents/shc/certificates/`
-- **Class Routines:** `/sdcard/Documents/shc/routines/`
+- **Certificates:** `/sdcard/Documents/rgen/certificates/`
+- **Class Routines:** `/sdcard/Documents/rgen/routines/`
 
-*(Easily accessible in your phone's default File Manager ➔ Documents ➔ shc)*
+*(Easily accessible in your phone's default File Manager ➔ Documents ➔ rgen)*
 
 ---
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ====================================================================
-# SHC - Unified Document Generator Auto-Setup Script
+# RGEN - Unified Document Generator Auto-Setup Script
 # Compatible with: Android Termux & Linux (Ubuntu, Debian, Kali, Arch)
 # ====================================================================
 
@@ -16,7 +16,7 @@ NC='\033[0m'
 
 echo -e "${CYAN}${BOLD}"
 echo "╔═══════════════════════════════════════════════════════════════════╗"
-echo "║            SHC - UNIFIED GENERATOR AUTO SETUP                     ║"
+echo "║            RGEN - UNIFIED GENERATOR AUTO SETUP                    ║"
 echo "║             Termux (Android) & Linux Installer                    ║"
 echo "╚═══════════════════════════════════════════════════════════════════╝"
 echo -e "${NC}"
@@ -102,7 +102,7 @@ print('Verification successful!')
 "
 
 echo -e "\n${GREEN}${BOLD}═══════════════════════════════════════════════════════════════════"
-echo -e " [✓] Unified Setup completed successfully!"
+echo -e " [✓] RGEN Setup completed successfully!"
 echo -e "═══════════════════════════════════════════════════════════════════${NC}"
-echo -e "\n${BOLD}To start the unified generator, run:${NC}"
+echo -e "\n${BOLD}To start the generator, run:${NC}"
 echo -e "  ${YELLOW}./run.sh${NC}  or  ${YELLOW}$PY_CMD main.py${NC}\n"
