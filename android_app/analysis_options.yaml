@@ -1,0 +1,8 @@
+# Static analysis configuration for the Flutter app.
+# Run locally with:  flutter analyze
+#
+# The default flutter_lints set is used - the document engines are
+# deliberate about literal font names, paths and layout constants, so
+# no extra rules are layered on top.
+
+include: package:flutter_lints/flutter.yaml
