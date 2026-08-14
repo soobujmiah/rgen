@@ -14,6 +14,7 @@
    - [Part B: Adding to Flutter Android App](#part-b-adding-to-flutter-android-app)
 7. [Android Storage & Auto-Export Mechanics](#7-android-storage--auto-export-mechanics)
 8. [GitHub Actions CI/CD Pipeline](#8-github-actions-cicd-pipeline)
+   - [Testing & Quality Gates](#8b-testing--quality-gates)
 9. [Troubleshooting & Common Pitfalls](#9-troubleshooting--common-pitfalls)
 10. [Case Study: The Testimonial Engine](#10-case-study-the-testimonial-engine)
 
@@ -256,7 +257,8 @@ One shared rasteriser, so a new generator gets image output for free.
 
 ```python
 from modules import raster
-raster.pdf_to_images("out.pdf", fmt="png", dpi=200)   # -> ["/abs/out.png"]
+
+raster.pdf_to_images("out.pdf", fmt="png", dpi=200)  # -> ["/abs/out.png"]
 ```
 
 * Backed by **PyMuPDF**, which is an **optional** dependency. Missing it
@@ -390,36 +392,31 @@ PAGE_WIDTH = 842.0
 PAGE_HEIGHT = 595.0
 TEMPLATE_PDF = os.path.join(BASE_DIR, "assets", "admit_template.pdf")
 
+
 def generate_admit_card(data: dict, output_path: str) -> str:
     register_fonts()
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
     temp_overlay = output_path + ".tmp.pdf"
-    
+
     c = canvas.Canvas(temp_overlay, pagesize=(PAGE_WIDTH, PAGE_HEIGHT))
     c.setFont("NotoSans-Bold", 14)
     c.setFillColor(HexColor("#000000"))
-    
+
     # Draw dynamic fields
     c.drawString(60.0, PAGE_HEIGHT - 120.0, f"Student Name: {data.get('student_name', '')}")
     c.drawString(60.0, PAGE_HEIGHT - 145.0, f"Roll Number : {data.get('roll_no', '')}")
     c.drawString(60.0, PAGE_HEIGHT - 170.0, f"Exam Date   : {data.get('exam_date', '')}")
     c.save()
-    
-    # Merge overlay with template
-    reader_tpl = pypdf.PdfReader(TEMPLATE_PDF)
-    reader_ovr = pypdf.PdfReader(temp_overlay)
-    writer = pypdf.PdfWriter()
-    
-    page = reader_tpl.pages[0]
-    page.merge_page(reader_ovr.pages[0])
-    writer.add_page(page)
-    
-    with open(output_path, "wb") as f:
-        writer.write(f)
-        
-    if os.path.exists(temp_overlay):
+
+    # Merge overlay with template (shared, pypdf-7-proof helper)
+    from modules.pdf_compose import merge_overlay_onto, validate_template
+
+    validate_template(TEMPLATE_PDF, expected_size=(PAGE_WIDTH, PAGE_HEIGHT))
+    merge_overlay_onto(TEMPLATE_PDF, temp_overlay, output_path)
+
+    with contextlib.suppress(OSError):
         os.remove(temp_overlay)
-        
+
     return os.path.abspath(output_path)
 ```
 
@@ -434,9 +431,9 @@ In `main.py`:
    def generate_admit_flow():
        print_banner()
        data = {
-           'student_name': get_input("Enter Student Name"),
-           'roll_no': get_input("Enter Roll Number"),
-           'exam_date': get_input("Enter Exam Date", default="20-09-2026"),
+           "student_name": get_input("Enter Student Name"),
+           "roll_no": get_input("Enter Roll Number"),
+           "exam_date": get_input("Enter Exam Date", default="20-09-2026"),
        }
        filename = f"{data['roll_no']}_AdmitCard.pdf"
        output_path = os.path.join(BASE_DIR, "output", "admits", filename)
@@ -589,7 +586,16 @@ Users must run `termux-setup-storage` once. `setup.sh` triggers this automatical
 
 ## 8. GitHub Actions CI/CD Pipeline
 
-The workflow `.github/workflows/build-apk.yml` triggers on every `git push` to `main`:
+Four workflows protect `main`:
+
+| Workflow | File | Guards |
+| :--- | :--- | :--- |
+| Build APK | `.github/workflows/build-apk.yml` | Asserts **every** asset under `android_app/assets/` is byte-identical to `assets/`, then builds the release APK |
+| Tests & Lint | `.github/workflows/tests.yml` | 59 stdlib-unittest tests + `ruff check .` on every push/PR |
+| Verify Testimonial | `.github/workflows/verify-testimonial.yml` | Renders real PDFs; asserts watermark opacity, font metrics, reflow, colon alignment, image magic bytes |
+| Security Scan | `.github/workflows/security.yml` | Gitleaks on every push/PR + weekly full-history sweep |
+
+The APK workflow triggers on every `git push` to `main`:
 
 ```yaml
 name: Build Android Release APK
@@ -630,6 +636,56 @@ jobs:
 
 ---
 
+## 8b. Testing & Quality Gates
+
+### The unit-test suite (`tests/`)
+
+Every engine and batch flow is covered by a dependency-free suite
+(stdlib `unittest` only, so it runs on Termux too):
+
+```bash
+python3 -m unittest discover -s tests -v   # or: make test
+```
+
+| File | Covers |
+| :--- | :--- |
+| `test_certificate_engine.py` | Output validity, blank optional fields, all ratings, overlay hygiene, template guards (missing / corrupt / wrong-size / multi-page) |
+| `test_routine_engine.py` | Date overlay, **pinned baseline position** (x=803 right-aligned), template guards |
+| `test_testimonial_engine.py` | All 13 fields, defaults, calligraphic font resolution, **no-column-overflow** and **no-collapsed-words** reflow guards, filename safety, template guards |
+| `test_raster.py` | PNG/JPEG magic bytes, format validation, graceful degradation without PyMuPDF |
+| `test_batch_flows.py` | End-to-end CSV batches, auto SL numbering, per-row failure isolation, unknown-column reporting |
+| `test_device_export.py` | Export roots, `RGEN_EXPORT_ROOT` override, graceful `None` |
+| `test_pdf_compose.py` | Template validation matrix + the merge emits **zero deprecation warnings** |
+| `test_cli_args.py` | Hand-rolled argument parsers |
+
+Rules of thumb when adding a tool: mirror `test_certificate_engine.py`
+for the engine and `test_batch_flows.py` for its CSV mode; guard any
+recovered coordinate with a position test like the routine's.
+
+### Template validation (silent misalignment is forbidden)
+
+`modules/pdf_compose.validate_template()` runs before every render and
+fails loudly when the base template is missing, corrupt, multi-page,
+or the wrong page size - the overlay coordinates in each engine were
+measured against a specific template size, so a drifted template would
+mean drifted text. (The certificate/routine templates are 842x595 pt,
+the routine template is 841x595 pt - not a typo.)
+
+### Pinned dependencies
+
+`requirements.txt` pins exact versions (`==`). ReportLab 4 → 5 changed
+enough that a silent upgrade could shift typography; the header of the
+file documents the deliberate upgrade procedure.
+
+### Linting & formatting
+
+`pyproject.toml` configures ruff (E/F/W + bugbear + simplify +
+pyupgrade + ...); `ruff format .` normalises style. CI runs
+`ruff check .` with the pinned version. Use `make fix` / `make format`
+locally.
+
+---
+
 ## 9. Troubleshooting & Common Pitfalls
 
 | Problem | Cause | Solution |
@@ -661,9 +717,9 @@ The layout was not guessed. It was recovered from the original PDF by decompress
 #   Tf  -> font resource + nominal size
 #
 # The true page coordinates and visual size are therefore:
-absolute_x    = tx + dx * sx
+absolute_x = tx + dx * sx
 baseline_from_top = ty + (-dy) * sx
-visual_size   = nominal_size * sx
+visual_size = nominal_size * sx
 ```
 
 Glyph codes were decoded through each font's `/ToUnicode` CMap (`beginbfchar` / `beginbfrange`) to recover readable text. Colours came from the `rg` operators, and the decorative rules from the `m` / `l` path operators combined with each `ExtGState`'s `LW`.

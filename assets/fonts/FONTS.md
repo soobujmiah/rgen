@@ -21,7 +21,8 @@ Confirm which face is live at any time:
 
 ```python
 from modules.testimonial_engine import calligraphy_source
-print(calligraphy_source())      # -> Lucida-Regular.ttf
+
+print(calligraphy_source())  # -> Lucida-Regular.ttf
 ```
 
 The **Verify Testimonial Engine** CI workflow prints this on every run.

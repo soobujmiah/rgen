@@ -1,6 +1,11 @@
 # 🎓 RGEN - Unified Document Studio
 ### All-in-One Certificate & Class Routine Generator (Android App + Termux & Linux CLI)
 
+[![Build APK](https://github.com/soobujmiah/rgen/actions/workflows/build-apk.yml/badge.svg)](https://github.com/soobujmiah/rgen/actions/workflows/build-apk.yml)
+[![Tests & Lint](https://github.com/soobujmiah/rgen/actions/workflows/tests.yml/badge.svg)](https://github.com/soobujmiah/rgen/actions/workflows/tests.yml)
+[![Verify Testimonial](https://github.com/soobujmiah/rgen/actions/workflows/verify-testimonial.yml/badge.svg)](https://github.com/soobujmiah/rgen/actions/workflows/verify-testimonial.yml)
+[![Security Scan](https://github.com/soobujmiah/rgen/actions/workflows/security.yml/badge.svg)](https://github.com/soobujmiah/rgen/actions/workflows/security.yml)
+
 **RGEN** is an ultra-fast, high-precision document generation studio designed to generate official **Internship Completion Certificates**, **Class Routines**, and **Testimonials** with 100% vector design fidelity, original typography, watermarks, emblems, and doctor signatures.
 
 This repository contains **BOTH**:
@@ -41,9 +46,12 @@ Images are written right next to the PDF, in the same `Documents/rgen/...` folde
 ```text
 rgen/
 ├── .github/
-│   └── workflows/
-│       ├── build-apk.yml        # GitHub Actions workflow that auto-builds release APK
-│       └── verify-testimonial.yml  # Renders sample PDFs + PNG previews as artifacts
+│   ├── workflows/
+│   │   ├── build-apk.yml        # Builds the release APK (asserts asset parity first)
+│   │   ├── tests.yml            # Unit tests + ruff lint on every push/PR
+│   │   ├── verify-testimonial.yml  # Renders sample PDFs + PNG previews as artifacts
+│   │   └── security.yml         # Gitleaks secret scan (push/PR + weekly)
+│   └── pull_request_template.md # PR checklist
 ├── android_app/                 # Native Android Flutter Mobile App
 │   ├── android/                 # Native Gradle & Android Manifest
 │   ├── lib/                     # Flutter UI, forms, live preview, PDF engines
@@ -51,7 +59,8 @@ rgen/
 │   │   ├── models/              # certificate_model.dart, testimonial_model.dart
 │   │   ├── screens/             # forms + bulk CSV screens for every tool
 │   │   └── services/            # certificate_pdf, routine_pdf, testimonial_pdf
-│   ├── assets/                  # Bundled vector templates & TTF fonts
+│   ├── assets/                  # Bundled vector templates & TTF fonts (mirror of assets/)
+│   ├── analysis_options.yaml    # Flutter static analysis configuration
 │   └── pubspec.yaml
 ├── assets/
 │   ├── fonts/                   # Official TrueType fonts (Noto Serif & Noto Sans)
@@ -62,9 +71,21 @@ rgen/
 ├── modules/
 │   ├── certificate_engine.py    # Python certificate PDF engine
 │   ├── routine_engine.py        # Python routine PDF engine
-│   └── testimonial_engine.py    # Python testimonial PDF engine
+│   ├── testimonial_engine.py    # Python testimonial PDF engine
+│   ├── pdf_compose.py           # Shared template validation + overlay merge
+│   └── raster.py                # Shared PDF -> PNG/JPG rasteriser
+├── tests/                       # stdlib-unittest suite (59 tests, zero extra deps)
+│   ├── test_certificate_engine.py
+│   ├── test_routine_engine.py
+│   ├── test_testimonial_engine.py
+│   ├── test_raster.py
+│   ├── test_batch_flows.py
+│   ├── test_device_export.py
+│   ├── test_pdf_compose.py
+│   └── test_cli_args.py
 ├── tools/
-│   └── build_testimonial_template.py  # Rebuilds the testimonial base canvas
+│   ├── build_testimonial_template.py  # Rebuilds the testimonial base canvas
+│   └── build_calligraphy_font.py      # Rebuilds the RGEN Calligraphy fonts
 ├── output/
 │   ├── certificates/            # Local certificate output folder
 │   ├── routines/                # Local routine output folder
@@ -79,10 +100,15 @@ rgen/
 ├── empty_testimonial_template.csv    # Blank testimonial CSV for data entry
 ├── setup.sh                     # One-click automated setup script for Termux & Linux
 ├── run.sh                       # Quick launcher script
-├── requirements.txt             # Python dependencies
+├── requirements.txt             # Python dependencies (pinned for reproducible fidelity)
+├── pyproject.toml               # Ruff lint configuration
+├── Makefile                     # Developer shortcuts (make test / lint / check)
 ├── DEVELOPER_GUIDE.md           # 🛠️ Complete technical guide for developers
+├── CONTRIBUTING.md              # Contribution guide & CI overview
+├── SECURITY.md                  # Vulnerability reporting & secret hygiene
 ├── .gitignore                   # Git ignore rules
 └── README.md                    # User manual
+```
 ```
 
 ---
@@ -258,6 +284,34 @@ Full inventory and licensing: [`assets/fonts/FONTS.md`](assets/fonts/FONTS.md).
 ### ✅ Automated Verification
 
 Every push that touches the testimonial engine triggers the **Verify Testimonial Engine** workflow, which renders real PDFs on GitHub's runners, asserts page geometry and required text, and uploads both the PDFs and **PNG previews** as the `Testimonial-Samples` artifact — so you can eyeball the output from your phone without installing anything.
+
+---
+
+## 🧪 Development & Testing
+
+Every push and pull request runs four quality gates on GitHub:
+
+| Workflow | Guards |
+|---|---|
+| **Python CLI - Tests & Lint** | 59 unit tests + ruff lint |
+| **Verify Testimonial Engine** | Pixel checks: watermark opacity, font metrics, line reflow, colon alignment, image magic bytes |
+| **Build Android Release APK** | Asserts every APK asset is byte-identical to `assets/`, then builds |
+| **Security Scan** | Gitleaks secret scan on every push + weekly full-history sweep |
+
+Run the same checks locally:
+
+```bash
+make check      # tests + lint (what CI runs)
+make test       # python3 -m unittest discover -s tests -v
+make lint       # ruff check .
+```
+
+The test suite uses only the Python standard library (`unittest`), so
+it runs on Termux too — no extra installs. See
+[`CONTRIBUTING.md`](CONTRIBUTING.md) for the full workflow.
+
+> 💡 Desktop users: set `RGEN_EXPORT_ROOT=/some/folder` and generated
+> documents are copied there automatically, just like on a phone.
 
 ---
 
