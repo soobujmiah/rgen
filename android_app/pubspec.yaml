@@ -48,5 +48,7 @@ flutter:
     - assets/fonts/NotoSans-Bold.ttf
     - assets/fonts/NotoSans-Italic.ttf
     - assets/fonts/NotoSans-BoldItalic.ttf
+    - assets/fonts/Lucida-Regular.ttf
+    - assets/fonts/Lucida-Bold.ttf
     - assets/fonts/RGENCalligraphy-Regular.ttf
     - assets/fonts/RGENCalligraphy-Bold.ttf

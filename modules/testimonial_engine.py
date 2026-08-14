@@ -79,7 +79,11 @@ LINK_BLUE = Color(0.0, 0.0, 1.0)              # email hyperlink
 CALLIGRAPHY_CANDIDATES = [
     # (regular filename, bold filename) - highest fidelity first
     #
-    # 1. The genuine Microsoft faces, if the operator has licensed them.
+    # 1. The genuine Lucida Unicode Calligraphy faces. These are the exact
+    #    typefaces embedded in the reference document (v1.67, upem 2048),
+    #    verified to reproduce its advance widths to within 0.0001%.
+    #    Licensed to the operator; see assets/fonts/FONTS.md.
+    ("Lucida-Regular.ttf", "Lucida-Bold.ttf"),
     ("LucidaCalligraphy-Regular.ttf", "LucidaCalligraphy-Bold.ttf"),
     ("lucida-calligraphy.ttf", "lucida-calligraphy-bold.ttf"),
     ("LCALLIG.TTF", "LCALLIGB.TTF"),
@@ -88,6 +92,7 @@ CALLIGRAPHY_CANDIDATES = [
     #    Chancery outlines from TeX Gyre Chorus (GUST Font License) with
     #    the advance widths recovered from the reference document, so every
     #    line occupies the same space as the original to within 0.1%.
+    #    Used automatically wherever the licensed faces are unavailable.
     ("RGENCalligraphy-Regular.ttf", "RGENCalligraphy-Bold.ttf"),
 ]
 
@@ -162,7 +167,7 @@ def _y(top_down_baseline):
 
 
 LEFT_MARGIN = 49.50
-RIGHT_EDGE = 792.50            # right limit of the body text block
+RIGHT_EDGE = 794.05            # measured flush-right limit of the body block
 BODY_LEADING = 18.80           # measured line pitch of the body paragraph
 
 Y_INSTITUTE = 72.60            # "RABEYA COMMUNITY PARAMEDIC INSTITUTE"

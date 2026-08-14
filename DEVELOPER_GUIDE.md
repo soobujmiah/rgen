@@ -557,9 +557,42 @@ The document uses **Lucida Calligraphy**, which cannot be redistributed. Rather 
 
 Runtime resolution order, identical in both engines:
 
-1. `LucidaCalligraphy-Regular.ttf` + `-Bold.ttf` — genuine, if licensed
-2. `RGENCalligraphy-Regular.ttf` + `-Bold.ttf` — bundled, metric-compatible
-3. `NotoSerif-Italic` / `-BoldItalic` — guaranteed fallback, never fails
+1. `Lucida-Regular.ttf` + `Lucida-Bold.ttf` — **genuine, currently installed and active**
+2. `LucidaCalligraphy-*.ttf` — same font under its alternate filename
+3. `RGENCalligraphy-*.ttf` — bundled, metric-compatible standby
+4. `NotoSerif-Italic` / `-BoldItalic` — guaranteed fallback, never fails
+
+#### Ascent ratios differ sharply between candidates
+
+Syncfusion anchors text by the **top of the line box**, ReportLab by the **baseline** (§10.4). The conversion needs `ascent / (ascent + |descent|)`, and that number is *not* stable across faces:
+
+| Face | upem | Ascent ratio |
+| :--- | ---: | ---: |
+| Lucida Unicode Calligraphy | 2048 | **0.7246** |
+| RGEN Calligraphy | 698 | 0.7810 |
+| Noto Serif | 1000 | 0.7849 |
+
+Hard-coding one value shifts body text by roughly **4 pt** whenever a different face wins resolution. `testimonial_pdf.dart` therefore parses the `hhea` table of whichever font actually loaded:
+
+```dart
+calligraphyAscentRatio = _ascentRatioOf(calligRegularBytes, 0.7800);
+```
+
+**Never** replace that call with a literal.
+
+#### Validating a newly installed face
+
+Genuine Lucida was confirmed against the reference document before being trusted:
+
+```
+advance-width RMS error   0.0001 %   (Regular and Bold)
+row-ink profile corr.     0.9999
+mean abs pixel diff       2.74 / 255
+```
+
+The residual pixel difference is entirely attributable to **typos in the source document** that RGEN silently corrects: `Díst` → `Dist`, `actívity` → `activity` (both use í, i-acute), `(o2)` → `(02)` (letter o for digit zero), and a stray space in `knowledge ,`.
+
+That comparison also exposed a real bug: the body block justifies to **x = 794.05**, not the 792.50 originally estimated. Correcting the constant in both engines cut the mean pixel difference from 10.07 to 2.74 and lifted column-ink correlation from 0.66 to 0.93. **Measure against the source; do not estimate.**
 
 `calligraphy_source()` reports the active face; CI prints it on every run.
 

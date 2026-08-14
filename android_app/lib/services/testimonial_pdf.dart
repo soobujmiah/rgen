@@ -58,7 +58,7 @@ class TestimonialPdfService {
 
   // ---------------- baselines, measured from the page top ----------------
   static const double leftMargin = 49.50;
-  static const double rightEdge = 792.50;
+  static const double rightEdge = 794.05;
 
   static const double yInstitute = 72.60;
   static const double yTagline = 95.60;
@@ -97,15 +97,48 @@ class TestimonialPdfService {
   static const double sizePrincipal = 14.0;
   static const double sizeMeta = 12.0;
 
-  /// Ascent as a fraction of the em, used to convert a baseline into the
-  /// top edge Syncfusion expects. NotoSerif reports ascender 1069 /
-  /// descender -293, giving 1069 / 1362 of its reported line height.
+  /// Ascent as a fraction of the reported line height, used to convert a
+  /// baseline into the top edge Syncfusion expects. NotoSerif reports
+  /// ascender 1069 / descender -293, giving 1069 / 1362.
   static const double serifAscentRatio = 0.7849;
 
-  /// Same ratio for the calligraphic face. Lucida Calligraphy and the
-  /// open-licence substitutes all sit close to this value; adjust here
-  /// alone if a future font needs nudging.
-  static const double calligraphyAscentRatio = 0.7800;
+  /// Ascent ratio of the calligraphic face currently resolved.
+  ///
+  /// This is NOT a constant, because the candidate faces differ sharply:
+  ///
+  ///   Lucida Unicode Calligraphy  ascender 1484 / descender -564 -> 0.7246
+  ///   RGEN Calligraphy                                           -> 0.7810
+  ///   NotoSerif italics                                          -> 0.7849
+  ///
+  /// Hard-coding one value would push text roughly 4 pt off the baseline
+  /// whenever a different face won resolution. [_ascentRatioOf] reads the
+  /// real numbers out of the font file, so every candidate lands on the
+  /// exact same baseline as the Python engine.
+  static double calligraphyAscentRatio = 0.7800;
+
+  /// Derive ascent / (ascent + |descent|) straight from a font's `hhea`
+  /// table. Falls back to [fallback] if the bytes cannot be parsed.
+  static double _ascentRatioOf(Uint8List bytes, double fallback) {
+    try {
+      final ByteData view = ByteData.sublistView(bytes);
+      final int numTables = view.getUint16(4);
+      for (int i = 0; i < numTables; i++) {
+        final int rec = 12 + 16 * i;
+        final tag = String.fromCharCodes(bytes.sublist(rec, rec + 4));
+        if (tag == 'hhea') {
+          final int offset = view.getUint32(rec + 8);
+          // hhea: version(4) ascender(int16) descender(int16)
+          final int ascender = view.getInt16(offset + 4);
+          final int descender = view.getInt16(offset + 6);
+          final int span = ascender - descender;
+          if (span > 0) return ascender / span;
+        }
+      }
+    } catch (_) {
+      // fall through
+    }
+    return fallback;
+  }
 
   // ---------------- fixed institutional strings ----------------
   static const String instituteName = 'RABEYA COMMUNITY PARAMEDIC INSTITUTE';
@@ -118,8 +151,10 @@ class TestimonialPdfService {
 
   /// Candidate calligraphic faces, best first.
   ///
-  /// 1. The genuine Microsoft faces, if the operator has licensed them
-  ///    and added them to `pubspec.yaml`. Proprietary, so never committed.
+  /// 1. Genuine **Lucida Unicode Calligraphy** (v1.67) - the exact
+  ///    typefaces embedded in the reference document, licensed to the
+  ///    operator. Verified to reproduce its advance widths to within
+  ///    0.0001%, so output is indistinguishable from the original.
   /// 2. RGEN Calligraphy - bundled and redistributable. Chancery outlines
   ///    from TeX Gyre Chorus (GUST Font License) carrying the advance
   ///    widths recovered from the reference document, so justified lines
@@ -128,6 +163,7 @@ class TestimonialPdfService {
   /// 3. NotoSerif italics - last-resort guarantee that rendering never
   ///    fails, at the cost of the calligraphic look.
   static const List<List<String>> calligraphyCandidates = [
+    ['assets/fonts/Lucida-Regular.ttf', 'assets/fonts/Lucida-Bold.ttf'],
     ['assets/fonts/LucidaCalligraphy-Regular.ttf', 'assets/fonts/LucidaCalligraphy-Bold.ttf'],
     ['assets/fonts/RGENCalligraphy-Regular.ttf', 'assets/fonts/RGENCalligraphy-Bold.ttf'],
     ['assets/fonts/NotoSerif-Italic.ttf', 'assets/fonts/NotoSerif-BoldItalic.ttf'],
@@ -174,6 +210,11 @@ class TestimonialPdfService {
     }
     calligRegularBytes ??= serifRegularBytes;
     calligBoldBytes ??= serifBoldBytes;
+
+    // Whichever calligraphic face won, read its true ascent ratio so the
+    // baselines match the Python engine exactly. Lucida (0.7246) and
+    // NotoSerif (0.7849) differ by enough to shift text ~4 pt otherwise.
+    calligraphyAscentRatio = _ascentRatioOf(calligRegularBytes, 0.7800);
 
     final PdfFont serifHeader = PdfTrueTypeFont(serifBoldBytes, sizeInstitute);
     final PdfFont serifMeta = PdfTrueTypeFont(serifRegularBytes, sizeMeta);

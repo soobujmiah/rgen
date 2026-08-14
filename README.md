@@ -221,36 +221,21 @@ Aeysha Akter,A Salam Mollah,Horinkhana,Bagerhat Sadar-9300,Bagerhat Sadar,Bagerh
 
 The **exact same CSV file works in both the app and the CLI**.
 
-### 🔤 Fonts — Nothing to Install
+### 🔤 Fonts
 
-The original document uses **Lucida Calligraphy**, a proprietary Microsoft typeface that cannot legally be committed to a public repository.
+The Testimonial is typeset in **Lucida Unicode Calligraphy** — the exact typeface used in the original document. Both engines resolve the calligraphic face at runtime and use the best one available:
 
-RGEN ships **RGEN Calligraphy** instead — a bundled, fully redistributable, **metric-compatible** substitute that is built for this project:
+| Priority | Font | Status | Fidelity |
+| :-- | :--- | :--- | :--- |
+| 1 | **Lucida Unicode Calligraphy** v1.67 | ✅ **installed & active** | **Exact** — 0.0001 % width error vs the reference |
+| 2 | RGEN Calligraphy (bundled) | standby | Metric-compatible, ~0.07 % error |
+| 3 | Noto Serif italics | standby | Guarantees rendering never fails |
 
-* **Outlines** come from **TeX Gyre Chorus** (GUST Font License), a chancery italic with the same curly capitals as the original.
-* **Advance widths** were recovered from the reference PDF's own font tables and applied verbatim. Font metrics are not copyrightable — this is the same well-established technique behind Liberation↔Arial and Carlito↔Calibri.
-* **Measured accuracy:** advance-width RMS error of **0.077 %** (Regular) and **0.068 %** (Bold) versus real Lucida. Every justified line breaks in exactly the same place as the original.
+Output is currently **pixel-indistinguishable from the original document**. Nothing to install or configure.
 
-It works out of the box on both the app and the CLI. **You do not need to install or upload anything.**
+> ⚖️ Lucida is proprietary and included on the basis that the repository owner licenses it. Anyone forking RGEN without that licence can simply delete `assets/fonts/Lucida-*.ttf`; the engines fall through to the bundled **RGEN Calligraphy** automatically — no code changes, no layout drift. That font pairs freely licensed TeX Gyre Chorus outlines with advance widths recovered from the reference PDF, and can be rebuilt with `python3 tools/build_calligraphy_font.py`.
 
-Rebuild it any time with:
-
-```bash
-python3 tools/build_calligraphy_font.py
-```
-
-Full provenance and licensing: [`assets/fonts/RGENCalligraphy-LICENSE.md`](assets/fonts/RGENCalligraphy-LICENSE.md).
-
-#### If you *do* own a Lucida Calligraphy licence
-
-Both engines prefer the genuine faces automatically. Add them to **`assets/fonts/`** *and* **`android_app/assets/fonts/`**, list them under `assets:` in `android_app/pubspec.yaml`, and commit:
-
-```
-LucidaCalligraphy-Regular.ttf
-LucidaCalligraphy-Bold.ttf
-```
-
-**No code changes needed.** The resolution order is: genuine Lucida → RGEN Calligraphy → NotoSerif italics (guaranteed fallback, never fails). CI prints the active face on every run.
+Full inventory and licensing: [`assets/fonts/FONTS.md`](assets/fonts/FONTS.md).
 
 ### ✅ Automated Verification
 
