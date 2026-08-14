@@ -17,32 +17,37 @@ jobs:
       - name: Verify Flutter assets are in sync with the Python engine
         run: |
           python3 - <<'PY'
-          import hashlib, sys
+          import hashlib, os, sys
 
           def digest(path):
               return hashlib.sha256(open(path, "rb").read()).hexdigest()
 
-          mirrored = [
-              "assets/certificate_template.pdf",
-              "assets/routine_template.pdf",
-              "assets/testimonial_template.pdf",
-          ]
-
+          # EVERY file bundled into the APK must be byte-identical to
+          # its repo-root master copy - templates, fonts, emblems and
+          # signatures alike - or the app silently ships stale artwork.
           stale = []
-          for rel in mirrored:
-              root, app = rel, f"android_app/{rel}"
-              if digest(root) != digest(app):
-                  stale.append(rel)
-              else:
-                  print(f"[OK] {rel} in sync")
+          checked = 0
+          for dirpath, _dirs, files in os.walk("android_app/assets"):
+              for name in files:
+                  app = os.path.join(dirpath, name)
+                  rel = os.path.relpath(app, "android_app/assets")
+                  root = os.path.join("assets", rel)
+                  if not os.path.exists(root):
+                      stale.append(f"{app} (no counterpart in assets/ - orphaned)")
+                  elif digest(root) != digest(app):
+                      stale.append(rel)
+                  else:
+                      checked += 1
+                      print(f"[OK] {rel} in sync")
 
           if stale:
               sys.exit(
-                  "These templates differ between the repo root and android_app/:\n  "
+                  "The APK assets are out of sync with the repo root:\n  "
                   + "\n  ".join(stale)
                   + "\nCopy the root version into android_app/ and commit, or the APK "
                     "will ship stale artwork."
               )
+          print(f"[OK] all {checked} APK assets byte-identical to the repo root")
           PY
 
       - name: Set up Java 17

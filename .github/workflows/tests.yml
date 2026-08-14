@@ -1,0 +1,53 @@
+name: Python CLI - Tests & Lint
+
+# Quality gate for the Termux/Linux CLI: every engine, batch flow,
+# rasteriser and template guard is exercised by the stdlib-unittest
+# suite in tests/ (zero extra test dependencies), then ruff enforces
+# the project style defined in pyproject.toml.
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Unit tests (Python 3.11)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install pinned dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run test suite
+        run: python -m unittest discover -s tests -v
+
+  lint:
+    name: Lint (ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install ruff (pinned)
+        run: pip install ruff==0.16.3
+
+      - name: Run ruff
+        run: ruff check .

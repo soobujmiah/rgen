@@ -1,0 +1,35 @@
+name: Security Scan
+
+# Gitleaks scans every commit on push/PR for leaked credentials
+# (GitHub tokens, AWS keys, private keys, .env files, ...) and also
+# sweeps the full history every week so a secret committed and then
+# deleted is still caught.
+#
+# If this job ever fails: ROTATE the exposed credential immediately -
+# deleting the commit is NOT enough, the secret must be revoked -
+# then purge it from history (see SECURITY.md).
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  schedule:
+    - cron: "30 3 * * 1"   # every Monday 03:30 UTC
+  workflow_dispatch:
+
+jobs:
+  gitleaks:
+    name: Gitleaks secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository (full history)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false"
