@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/services.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 import '../models/testimonial_model.dart';
+import 'text_metrics.dart';
 
 /// ===================================================================
 /// RGEN - Testimonial PDF engine (Flutter / Syncfusion)
@@ -357,7 +358,7 @@ class TestimonialPdfService {
     // otherwise the label collides with the address ("Email:rabeya...").
     final double wLabel =
         serifMeta.measureString(emailLabel.trimRight()).width +
-            _spaceWidthOf(serifMeta);
+            TextMetrics.spaceWidth(serifMeta);
     final double wEmail = serifMeta.measureString(contactEmail).width;
     final double wMobile = serifMeta.measureString(contactMobile).width;
     final double startX = (pageWidth - (wLabel + wEmail + wMobile)) / 2.0;
@@ -441,22 +442,6 @@ class TestimonialPdfService {
     return words;
   }
 
-  /// Width of a single space in [font].
-  ///
-  /// Syncfusion's `measureString` TRIMS whitespace, so measuring `' '`
-  /// directly returns ~0 and every word gap collapses (the words run
-  /// together as "Toothebestofmyknowledge"). Measuring the difference
-  /// between "a a" and "aa" recovers the real advance width and is
-  /// immune to that trimming.
-  static double _spaceWidthOf(PdfFont font) {
-    final double withSpace = font.measureString('a a').width;
-    final double without = font.measureString('aa').width;
-    final double delta = withSpace - without;
-    if (delta > 0.1) return delta;
-    // Last-resort fallback: a space is ~1/4 em in these faces.
-    return font.size * 0.25;
-  }
-
   /// Greedy line-breaker. Packs [words] into lines no wider than
   /// [maxWidth] at natural spacing.
   ///
@@ -507,7 +492,7 @@ class TestimonialPdfService {
     final words = _tokenize(runs);
     if (words.isEmpty) return yFirst;
 
-    final double spaceWidth = _spaceWidthOf(words.first.parts.first.font);
+    final double spaceWidth = TextMetrics.spaceWidth(words.first.parts.first.font);
     final lines = _wrapWords(words, xEnd - xStart, spaceWidth);
 
     double y = yFirst;

@@ -295,6 +295,79 @@ reported, and the run continues.
 
 ---
 
+## 5e. Text Measurement: the `measureString` Trap
+
+**Read this before touching any layout code in `android_app/`.**
+
+Syncfusion's `PdfFont.measureString` **trims whitespace**. The obvious
+call therefore lies to you:
+
+```dart
+font.measureString(' ').width   // ~0.0  <-- trap
+```
+
+Sizing word gaps with that value collapses every space, rendering
+*"To the best of my knowledge"* as *"Toothebestofmyknowledge"*. This
+reached a release APK once.
+
+Always use the shared helper:
+
+```dart
+import 'text_metrics.dart';
+final space = TextMetrics.spaceWidth(font);   // width("a a") - width("aa")
+```
+
+Both probes have interior spaces only, so there is nothing to trim.
+`certificate_pdf.dart` and `testimonial_pdf.dart` both route through it —
+there is exactly one implementation, so a fix lands everywhere.
+
+Note the asymmetry that caused the escape: **reportlab's `stringWidth(' ')`
+measures a space correctly**, so the Python CLI was never affected. The
+two engines genuinely disagree here, which is why the next section exists.
+
+---
+
+## 5f. Testing Both Engines
+
+RGEN ships **two independent PDF implementations** of the same documents:
+
+| Engine | Library | Tested by |
+| :--- | :--- | :--- |
+| Python CLI | reportlab + pypdf | `verify-testimonial.yml` |
+| Flutter APK | Syncfusion | `flutter test` in `build-apk.yml` |
+
+For a long time only the Python side had tests. That is precisely how the
+collapsed-space defect shipped: CI was green because it exercised the
+engine that measured text *correctly*, while the engine that actually
+runs on the phone was broken.
+
+**Rule: a layout change is not done until both engines are covered.**
+
+`android_app/test/` holds:
+
+* `text_metrics_test.dart` — pins the real behaviour of `measureString`,
+  and documents the trap so it cannot silently return.
+* `testimonial_layout_test.dart` — reflow, column overflow, colon-column
+  clearance, and `TestimonialModel` CSV round-tripping.
+
+`build-apk.yml` runs `flutter analyze` and `flutter test` **before**
+building, so a failing test blocks the APK rather than shipping in it.
+
+### Writing a meaningful guard
+
+Every test added for a bug must be checked against the **broken** code
+first. A test that passes both before and after the fix is worse than no
+test — it manufactures false confidence. Two real examples from this
+repo:
+
+* The first justification guard used PyMuPDF's *span* API, which merges
+  adjacent words and reported a 7pt gap where the true gap was 31pt. It
+  passed on known-broken output. Fixed by extracting at **word** level.
+* The space-width guards were validated by simulating `spaceWidth == 0`
+  and confirming all three assertions fail.
+
+---
+
 ## 6. Step-by-Step: How to Add a New Tool
 
 Suppose you want to add a new tool called **"Admit Card Generator"** (`admit_card`):

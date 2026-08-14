@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/services.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 import '../models/certificate_model.dart';
+import 'text_metrics.dart';
 
 class _WordSpan {
   final String text;
@@ -21,19 +22,6 @@ class _SpanItem {
 }
 
 class CertificatePdfService {
-  /// Width of a single space in [font].
-  ///
-  /// Syncfusion's `measureString` TRIMS whitespace, so measuring `' '`
-  /// directly returns ~0 and every word runs into the next one.
-  /// Measuring the difference between "a a" and "aa" recovers the real
-  /// advance width and is immune to that trimming.
-  static double _spaceWidthOf(PdfFont font) {
-    final double delta =
-        font.measureString('a a').width - font.measureString('aa').width;
-    if (delta > 0.1) return delta;
-    return font.size * 0.25; // last-resort fallback (~1/4 em)
-  }
-
   static Future<Uint8List> generatePdf(CertificateModel data) async {
     // 1. Load the pristine vector certificate template
     final ByteData templateData = await rootBundle.load('assets/certificate_template.pdf');
@@ -190,7 +178,7 @@ class CertificatePdfService {
     bool isFirstLine = true;
 
     for (final word in words) {
-      final double spaceWidth = _spaceWidthOf(word.font);
+      final double spaceWidth = TextMetrics.spaceWidth(word.font);
       final double maxLineWidth = isFirstLine ? (width - indent) : width;
 
       if (currentLine.isEmpty) {
@@ -233,7 +221,7 @@ class CertificatePdfService {
             brush: PdfBrushes.black,
             bounds: Rect.fromLTWH(curX, currentY, word.width + 5, leading),
           );
-          curX += word.width + _spaceWidthOf(word.font);
+          curX += word.width + TextMetrics.spaceWidth(word.font);
         }
       } else {
         // Justified spacing between words
