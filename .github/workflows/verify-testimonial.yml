@@ -53,6 +53,65 @@ jobs:
           print(f"[OK] template present and valid ({size/1024:.1f} KB)")
           PY
 
+      - name: Verify the template is byte-identical to its builder output
+        run: |
+          python - <<'PY'
+          import hashlib, subprocess, shutil
+
+          tpl = "assets/testimonial_template.pdf"
+          before = hashlib.sha256(open(tpl, "rb").read()).hexdigest()
+          shutil.copy(tpl, "/tmp/committed_template.pdf")
+
+          subprocess.run(["python", "tools/build_testimonial_template.py"], check=True)
+          after = hashlib.sha256(open(tpl, "rb").read()).hexdigest()
+
+          if before != after:
+              raise SystemExit(
+                  "assets/testimonial_template.pdf is stale - it does not match "
+                  "what tools/build_testimonial_template.py produces.\n"
+                  "Re-run the builder and commit the result."
+              )
+          print(f"[OK] template matches builder output (sha256 {after[:16]}...)")
+          PY
+
+      - name: Assert the Old Logo watermark is present at 10% opacity
+        run: |
+          python - <<'PY'
+          import pymupdf
+          from tools.build_testimonial_template import (
+              WATERMARK_ALPHA, WATERMARK_BOX, PAGE_WIDTH, PAGE_HEIGHT,
+          )
+
+          doc = pymupdf.open("assets/testimonial_template.pdf")
+          page = doc[0]
+
+          # 1. The watermark XObject must be embedded.
+          names = {img[7] for img in page.get_images(full=True)}
+          assert "ImWatermark" in names, f"watermark XObject missing; found {names}"
+
+          # 2. It must be drawn through the 10% constant-alpha graphics state.
+          raw = b"".join(doc.xref_stream(x) for x in page.get_contents()).decode("latin-1")
+          assert "/GsWatermark gs" in raw, "watermark is not drawn via its ExtGState"
+          assert "/ImWatermark Do" in raw, "watermark XObject is never painted"
+
+          page_src = doc.xref_object(page.xref)
+          gs_xref = int(page_src.split("/GsWatermark")[1].split()[0])
+          gs = doc.xref_object(gs_xref)
+          for key in ("/ca", "/CA"):
+              val = float(gs.split(key)[1].split("/")[0].strip())
+              assert abs(val - WATERMARK_ALPHA) < 1e-6, \
+                  f"{key} is {val}, expected {WATERMARK_ALPHA}"
+
+          # 3. It must be centred on the page, matching the reference document.
+          x, y, w, h = WATERMARK_BOX
+          assert abs((x + w / 2) - PAGE_WIDTH / 2) < 0.5, "watermark is off-centre (x)"
+          assert abs((y + h / 2) - PAGE_HEIGHT / 2) < 0.5, "watermark is off-centre (y)"
+
+          print(f"[OK] Old Logo watermark: {w:g}x{h:g}pt, centred, "
+                f"alpha {WATERMARK_ALPHA:g} (10%)")
+          doc.close()
+          PY
+
       - name: Verify calligraphic font resolution
         run: |
           python - <<'PY'

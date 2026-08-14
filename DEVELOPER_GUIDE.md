@@ -73,7 +73,7 @@ rgen/
 │       └── verify-testimonial.yml   # CI: Renders sample PDFs + PNG previews
 ├── assets/                          # Core assets used by Python engine
 │   ├── fonts/                       # Noto Serif & Noto Sans TTF fonts
-│   ├── images/                      # Emblem, watermark, border, doctor signatures
+│   ├── images/                      # Emblem, watermarks (incl. old_logo_watermark.png), border, signatures
 │   ├── certificate_template.pdf     # Pristine base certificate template (343 KB)
 │   ├── routine_template.pdf         # Pristine base routine template (196 KB)
 │   └── testimonial_template.pdf     # Text-free testimonial canvas (154 KB)
@@ -145,6 +145,62 @@ The **Syncfusion Flutter PDF (`syncfusion_flutter_pdf`)** engine solves this com
 2. The original vector layers (watermark soft-mask, emblem, table borders, doctor signatures, and Bengali notice) remain **100% untouched vector curves**.
 3. It draws only the dynamic text strings and checkboxes using `PdfTrueTypeFont` on top of the page.
 4. Saves the resulting bytes in less than **0.05 seconds**.
+
+---
+
+## 5b. The Testimonial Watermark (RCPI "Old Logo")
+
+The Testimonial carries a ghosted RCPI institutional logo behind the text,
+reproducing the reference document `All Merged`.
+
+### Where it lives
+It is baked into **`assets/testimonial_template.pdf`**, not painted at
+runtime. Both engines therefore inherit it for free:
+
+* `modules/testimonial_engine.py` merges its text overlay **onto** the
+  template, so the watermark stays underneath.
+* `android_app/lib/services/testimonial_pdf.dart` opens the same template
+  with Syncfusion and draws text on top of it.
+
+Neither engine paints an opaque background, so nothing can cover it.
+
+### Geometry and opacity
+The numbers are recovered verbatim from the reference document, whose
+content stream draws the logo as:
+
+```
+q /KSPE1 gs  421 0 0 421 210.5 87 cm  /KSPX1 Do  Q
+```
+
+| Property | Value | Notes |
+| :--- | :--- | :--- |
+| Source art | `assets/images/old_logo_watermark.png` | 1024x1024 RGBA, downsampled from the 3264px original |
+| Box | `421 x 421 pt` at `(210.5, 87)` | Centre lands on `(421, 297.5)` = exact page centre |
+| Opacity | **10%** (`/ca 0.10 /CA 0.10`) | Reference used 15%; RGEN standardises on 10% |
+| Layer | Painted first | Sits under the gold border, the seal and all runtime text |
+
+These live as `WATERMARK_BOX` and `WATERMARK_ALPHA` constants in
+`tools/build_testimonial_template.py` — change them there, never by hand-
+editing the PDF.
+
+### Changing it
+```bash
+python3 tools/build_testimonial_template.py
+cp assets/testimonial_template.pdf android_app/assets/testimonial_template.pdf
+```
+
+The second line is **mandatory**. The Flutter bundle keeps its own copy of
+the template, and `build-apk.yml` fails the build if the two drift apart.
+
+### CI guarantees
+`verify-testimonial.yml` enforces three invariants on every push:
+
+1. **Not stale** — re-running the builder must reproduce the committed PDF
+   byte-for-byte (the builder is deterministic).
+2. **Present** — the `ImWatermark` XObject is embedded and actually painted
+   via `/GsWatermark gs`.
+3. **Correct** — `/ca` and `/CA` equal `0.10`, and the box is centred on the
+   page to within 0.5 pt.
 
 ---
 

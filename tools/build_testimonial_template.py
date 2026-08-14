@@ -10,6 +10,7 @@ base canvas for the Testimonial generator.
 The base template intentionally contains ONLY the static artwork:
     * the gold decorative border (full-bleed raster, 1512x992 RGBA)
     * the RCPI institutional seal (233x233 RGBA)
+    * the RCPI "Old Logo" watermark, centred, at 10% constant alpha
 
 Every single piece of text - including the fixed institute header and
 the fully editable student fields - is painted at runtime by
@@ -52,6 +53,15 @@ PAGE_HEIGHT = 595.0
 # composing its content-stream CTMs, so the output is pixel-faithful.
 BORDER_BOX = (-3.65, -1.95, 845.85, 599.05)   # x, y, width, height (full bleed)
 SEAL_BOX = (385.35, 422.20, 72.85, 72.85)     # x, y, width, height
+
+# The "Old Logo" watermark. Geometry is lifted verbatim from the reference
+# document ("All Merged"), whose content stream draws it as:
+#     q /KSPE1 gs  421 0 0 421 210.5 87 cm  /KSPX1 Do  Q
+# i.e. a 421pt square whose centre lands on (421, 297.5) - the exact centre
+# of the 842x595 page. The reference used 15% alpha; RGEN standardises on
+# 10% so the body copy stays crisp on cheap laser printers.
+WATERMARK_BOX = (210.5, 87.0, 421.0, 421.0)   # x, y, width, height
+WATERMARK_ALPHA = 0.10
 
 
 def load_rgba(path):
@@ -138,7 +148,8 @@ def image_pair(writer, path):
 def main():
     border_png = os.path.join(IMAGES_DIR, "testimonial_border.png")
     seal_png = os.path.join(IMAGES_DIR, "rcpi_seal.png")
-    for p in (border_png, seal_png):
+    watermark_png = os.path.join(IMAGES_DIR, "old_logo_watermark.png")
+    for p in (border_png, seal_png, watermark_png):
         if not os.path.exists(p):
             sys.exit(f"Missing required artwork: {p}")
 
@@ -149,18 +160,33 @@ def main():
 
     border_obj = image_pair(writer, border_png)
     seal_obj = image_pair(writer, seal_png)
+    watermark_obj = image_pair(writer, watermark_png)
+
+    # Constant-alpha graphics state for the watermark. /ca governs
+    # non-stroking (fill + image) alpha, /CA the stroking alpha.
+    gs_obj = writer.add(
+        (
+            f"<< /Type /ExtGState /ca {WATERMARK_ALPHA:g} "
+            f"/CA {WATERMARK_ALPHA:g} /BM /Normal >>"
+        ).encode("latin-1")
+    )
 
     bx, by, bw, bh = BORDER_BOX
     sx, sy, sw, sh = SEAL_BOX
+    wx, wy, ww, wh = WATERMARK_BOX
     content = (
         # opaque white paper
         "q 1 1 1 rg 0 0 {pw} {ph} re f Q\n"
+        # ghosted institutional watermark, painted before every other
+        # layer so the border, seal and runtime text all sit on top of it
+        "q /GsWatermark gs {ww} 0 0 {wh} {wx} {wy} cm /ImWatermark Do Q\n"
         # full-bleed gold border
         "q {bw} 0 0 {bh} {bx} {by} cm /ImBorder Do Q\n"
         # institutional seal
         "q {sw} 0 0 {sh} {sx} {sy} cm /ImSeal Do Q\n"
     ).format(
         pw=PAGE_WIDTH, ph=PAGE_HEIGHT,
+        ww=ww, wh=wh, wx=wx, wy=wy,
         bw=bw, bh=bh, bx=bx, by=by,
         sw=sw, sh=sh, sx=sx, sy=sy,
     ).encode("latin-1")
@@ -185,7 +211,8 @@ def main():
             f"<< /Type /Page /Parent {pages} 0 R "
             f"/MediaBox [0 0 {PAGE_WIDTH} {PAGE_HEIGHT}] "
             f"/Resources << /XObject << /ImBorder {border_obj} 0 R "
-            f"/ImSeal {seal_obj} 0 R >> >> "
+            f"/ImSeal {seal_obj} 0 R /ImWatermark {watermark_obj} 0 R >> "
+            f"/ExtGState << /GsWatermark {gs_obj} 0 R >> >> "
             f"/Contents {contents} 0 R >>"
         ).encode("latin-1"),
     )
