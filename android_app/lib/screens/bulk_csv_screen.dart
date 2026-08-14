@@ -6,6 +6,7 @@ import 'package:csv/csv.dart';
 import '../models/certificate_model.dart';
 import '../services/certificate_pdf.dart';
 import '../services/storage_service.dart';
+import '../services/image_export_service.dart';
 
 class BulkCsvScreen extends StatefulWidget {
   const BulkCsvScreen({super.key});
@@ -18,6 +19,10 @@ class _BulkCsvScreenState extends State<BulkCsvScreen> {
   String? _filePath;
   List<CertificateModel> _students = [];
   bool _isProcessing = false;
+
+  /// Optional PNG/JPG alongside each generated PDF.
+  bool _alsoExportImages = false;
+  ImageFormat _imageFormat = ImageFormat.png;
   int _progress = 0;
   int _total = 0;
   String _statusMessage = '';
@@ -69,6 +74,7 @@ class _BulkCsvScreenState extends State<BulkCsvScreen> {
     });
 
     int successCount = 0;
+    int imageCount = 0;
 
     for (int i = 0; i < _students.length; i++) {
       final student = _students[i];
@@ -88,6 +94,29 @@ class _BulkCsvScreenState extends State<BulkCsvScreen> {
           filename: filename,
           subfolder: 'certificates',
         );
+
+        if (_alsoExportImages) {
+          // A raster failure must not fail the row: the PDF, which is
+          // the document of record, is already safely written.
+          try {
+            final images = await ImageExportService.rasterise(
+              pdfBytes: bytes,
+              baseName: filename,
+              format: _imageFormat,
+            );
+            for (final image in images) {
+              await StorageService.saveBytes(
+                bytes: image.bytes,
+                filename: image.filename,
+                subfolder: 'certificates',
+              );
+            }
+            imageCount += images.length;
+          } catch (e) {
+            debugPrint('Image export failed for ${student.studentName}: $e');
+          }
+        }
+
         successCount++;
       } catch (e) {
         debugPrint('Error generating for ${student.studentName}: $e');
@@ -96,7 +125,10 @@ class _BulkCsvScreenState extends State<BulkCsvScreen> {
 
     setState(() {
       _isProcessing = false;
-      _statusMessage = 'Completed! $successCount/$_total certificates saved to /sdcard/Documents/rgen/certificates/';
+      final imageNote =
+          _alsoExportImages ? ' (+$imageCount ${_imageFormat.label})' : '';
+      _statusMessage = 'Completed! $successCount/$_total certificates '
+          'saved$imageNote to /sdcard/Documents/rgen/certificates/';
     });
 
     if (mounted) {
@@ -114,6 +146,43 @@ class _BulkCsvScreenState extends State<BulkCsvScreen> {
         ),
       );
     }
+  }
+
+  /// Opt-in PNG/JPG output alongside every generated PDF.
+  Widget _buildImageExportToggle() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          value: _alsoExportImages,
+          onChanged: _isProcessing
+              ? null
+              : (v) => setState(() => _alsoExportImages = v),
+          title: const Text('Also export images',
+              style: TextStyle(fontWeight: FontWeight.w600)),
+          subtitle: const Text(
+            'Saves a picture of each document next to its PDF',
+            style: TextStyle(fontSize: 12),
+          ),
+        ),
+        if (_alsoExportImages)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: SegmentedButton<ImageFormat>(
+              segments: const [
+                ButtonSegment(value: ImageFormat.png, label: Text('PNG')),
+                ButtonSegment(value: ImageFormat.jpg, label: Text('JPG')),
+              ],
+              selected: {_imageFormat},
+              onSelectionChanged: _isProcessing
+                  ? null
+                  : (sel) => setState(() => _imageFormat = sel.first),
+            ),
+          ),
+      ],
+    );
   }
 
   @override
@@ -157,6 +226,8 @@ class _BulkCsvScreenState extends State<BulkCsvScreen> {
                   },
                 ),
               ),
+              const SizedBox(height: 4),
+              _buildImageExportToggle(),
               const SizedBox(height: 12),
               if (_isProcessing) ...[
                 LinearProgressIndicator(value: _total > 0 ? _progress / _total : null),

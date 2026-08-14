@@ -6,6 +6,7 @@ import 'package:csv/csv.dart';
 import '../models/testimonial_model.dart';
 import '../services/testimonial_pdf.dart';
 import '../services/storage_service.dart';
+import '../services/image_export_service.dart';
 
 /// ===================================================================
 /// RGEN - Bulk Testimonial generator (CSV batch)
@@ -31,6 +32,10 @@ class _BulkTestimonialScreenState extends State<BulkTestimonialScreen> {
   String? _filePath;
   List<TestimonialModel> _students = [];
   bool _isProcessing = false;
+
+  /// Optional PNG/JPG alongside each generated PDF.
+  bool _alsoExportImages = false;
+  ImageFormat _imageFormat = ImageFormat.png;
   int _progress = 0;
   int _total = 0;
   String _statusMessage = '';
@@ -96,6 +101,7 @@ class _BulkTestimonialScreenState extends State<BulkTestimonialScreen> {
 
     int successCount = 0;
     int failCount = 0;
+    int imageCount = 0;
 
     for (int i = 0; i < _students.length; i++) {
       final student = _students[i];
@@ -119,6 +125,29 @@ class _BulkTestimonialScreenState extends State<BulkTestimonialScreen> {
           filename: filename,
           subfolder: 'testimonials',
         );
+
+        if (_alsoExportImages) {
+          // A raster failure must not fail the row: the PDF, which is
+          // the document of record, is already safely written.
+          try {
+            final images = await ImageExportService.rasterise(
+              pdfBytes: bytes,
+              baseName: filename,
+              format: _imageFormat,
+            );
+            for (final image in images) {
+              await StorageService.saveBytes(
+                bytes: image.bytes,
+                filename: image.filename,
+                subfolder: 'testimonials',
+              );
+            }
+            imageCount += images.length;
+          } catch (e) {
+            debugPrint('Image export failed for ${student.name}: $e');
+          }
+        }
+
         successCount++;
       } catch (e) {
         failCount++;
@@ -128,8 +157,12 @@ class _BulkTestimonialScreenState extends State<BulkTestimonialScreen> {
 
     setState(() {
       _isProcessing = false;
+      final imageNote = _alsoExportImages
+          ? ' (+$imageCount ${_imageFormat.label})'
+          : '';
       _statusMessage =
-          'Completed. $successCount/$_total saved to /sdcard/Documents/rgen/testimonials/';
+          'Completed. $successCount/$_total saved$imageNote to '
+          '/sdcard/Documents/rgen/testimonials/';
     });
 
     if (!mounted) return;
@@ -149,6 +182,43 @@ class _BulkTestimonialScreenState extends State<BulkTestimonialScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  /// Opt-in PNG/JPG output alongside every generated PDF.
+  Widget _buildImageExportToggle() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          value: _alsoExportImages,
+          onChanged: _isProcessing
+              ? null
+              : (v) => setState(() => _alsoExportImages = v),
+          title: const Text('Also export images',
+              style: TextStyle(fontWeight: FontWeight.w600)),
+          subtitle: const Text(
+            'Saves a picture of each document next to its PDF',
+            style: TextStyle(fontSize: 12),
+          ),
+        ),
+        if (_alsoExportImages)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: SegmentedButton<ImageFormat>(
+              segments: const [
+                ButtonSegment(value: ImageFormat.png, label: Text('PNG')),
+                ButtonSegment(value: ImageFormat.jpg, label: Text('JPG')),
+              ],
+              selected: {_imageFormat},
+              onSelectionChanged: _isProcessing
+                  ? null
+                  : (sel) => setState(() => _imageFormat = sel.first),
+            ),
+          ),
+      ],
     );
   }
 
@@ -201,6 +271,8 @@ class _BulkTestimonialScreenState extends State<BulkTestimonialScreen> {
                   },
                 ),
               ),
+              const SizedBox(height: 4),
+              _buildImageExportToggle(),
               const SizedBox(height: 12),
               if (_isProcessing) ...[
                 LinearProgressIndicator(

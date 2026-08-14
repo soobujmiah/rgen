@@ -17,6 +17,17 @@ class StorageService {
     return true;
   }
 
+  /// Save any byte payload (PDF, PNG, JPG) into the shared rgen folder.
+  ///
+  /// This is the single write path used for every artefact the app
+  /// produces, so images land right beside the PDF they came from.
+  static Future<String?> saveBytes({
+    required Uint8List bytes,
+    required String filename,
+    required String subfolder,
+  }) =>
+      savePdf(bytes: bytes, filename: filename, subfolder: subfolder);
+
   static Future<String?> savePdf({
     required Uint8List bytes,
     required String filename,

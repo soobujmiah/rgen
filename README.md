@@ -15,6 +15,24 @@ This repository contains **BOTH**:
 2. 📊 **Bulk CSV Batch Generator:** Generate dozens or hundreds of certificates at once in 1 second from a single spreadsheet/CSV file.
 3. 📅 **Class Routine Generator:** Update publishing date and generate the official Rabeya Education Family Class Routine PDF instantly.
 4. 🏅 **Testimonial Generator:** Official RCPI Testimonial with **13 fully editable fields** — name, guardian, full address, examination and registration details. Available as single step-by-step entry **and** CSV batch mode.
+5. 🖼️ **PNG / JPG Export (all tools):** Save any document as a picture as well as a PDF — handy for WhatsApp, Messenger or printing from a phone. Choose 150 / 200 / 300 DPI, single or bulk.
+
+---
+
+## 🖼️ Exporting Images
+
+Every generated document can also be saved as a **PNG** (lossless, sharpest text) or **JPG** (smaller, easier to share).
+
+**In the Android app:** tap the 🖼️ icon on the preview screen and pick a format and resolution. On the bulk screens, flip **"Also export images"** on before generating.
+
+**In the CLI:** you are asked after each document is rendered. For batches, pass a flag:
+
+```bash
+python3 batch_testimonial.py students.csv --jpg --dpi 300
+python3 batch_certificate.py students.csv --png
+```
+
+Images are written right next to the PDF, in the same `Documents/rgen/...` folder. Image export needs `pymupdf` (included in `requirements.txt`); without it PDFs still generate exactly as before.
 
 ---
 

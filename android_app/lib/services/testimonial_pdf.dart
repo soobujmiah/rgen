@@ -60,17 +60,19 @@ class TestimonialPdfService {
   static const double leftMargin = 49.50;
   static const double rightEdge = 794.05;
 
+  /// Measured line pitch of the body paragraph. Must stay in step with
+  /// BODY_LEADING in modules/testimonial_engine.py.
+  static const double bodyLeading = 18.80;
+
   static const double yInstitute = 72.60;
   static const double yTagline = 95.60;
   static const double yTitle = 191.35;
   static const double yCertify = 210.85;
   static const double yName = 244.10;
   static const double yAddress = 274.20;
-  static const double yBody1 = 293.00;
-  static const double yBody2 = 311.80;
-  static const double yBody3 = 330.60;
-  static const double yBody4 = 368.20;
-  static const double yBody5 = 387.00;
+  // Body baselines are no longer fixed: the paragraph renderer reflows
+  // from yAddress downwards using bodyLeading, so the block grows or
+  // shrinks with the real content instead of assuming five lines.
   static const double yPrincipal = 479.25;
   static const double yContact = 521.45;
   static const double yRef = 188.00;
@@ -264,7 +266,7 @@ class TestimonialPdfService {
     _drawCentered(g, data.name.trim().toUpperCase(), calligBold, brushInk,
         yName, calligraphyAscentRatio);
 
-    // ---------------- address line ----------------
+    // ---------------- address + narrative (one reflowing paragraph) ----
     final List<_Run> addressRuns = [
       _Run('S/D of ', calligRegular),
       _Run(data.sdOf.trim(), calligBold),
@@ -278,81 +280,49 @@ class TestimonialPdfService {
       _Run(data.dist.trim(), calligBold),
       _Run(', is a', calligRegular),
     ];
-    _justify(g, addressRuns, leftMargin, rightEdge, yAddress, brushInk,
-        calligraphyAscentRatio);
-
     // ---------------- body ----------------
+    // The address sentence and the narrative that follows are ONE
+    // continuous paragraph in the reference document. Treating them as
+    // such lets the line-breaker reflow around however long the
+    // student's real details are, instead of forcing pre-baked breaks
+    // that only suit reference-length data.
     final String duration = data.courseDuration.trim().isEmpty
         ? TestimonialModel.defaultCourseDuration
         : data.courseDuration.trim();
 
-    _justify(
-      g,
-      [
-        _Run(
-          'regular Student of Rabeya Community Paramedic Institute. '
-          'He/She has completed $duration Community',
-          calligRegular,
-        )
-      ],
-      leftMargin,
-      rightEdge,
-      yBody1,
-      brushInk,
-      calligraphyAscentRatio,
-    );
-
-    _justify(
-      g,
-      [
-        _Run(
-            'Paramedic Course. He/She appeared at the Final Examination, held on ',
-            calligRegular),
-        _Run(data.heldOn.trim(), calligBold),
-        _Run('. His/her Registration was', calligRegular),
-      ],
-      leftMargin,
-      rightEdge,
-      yBody2,
-      brushInk,
-      calligraphyAscentRatio,
-    );
-
-    _drawAt(
-        g,
-        'issued by Bangladesh Nursing and Midwifery Council (BNMC).',
+    final List<_Run> paragraph1 = [
+      ...addressRuns,
+      _Run(
+        ' regular Student of Rabeya Community Paramedic Institute. '
+        'He/She has completed $duration Community Paramedic Course. '
+        'He/She appeared at the Final Examination, held on ',
         calligRegular,
-        brushInk,
-        leftMargin,
-        yBody3,
-        calligraphyAscentRatio,
-        600);
-
-    _justify(
-      g,
-      [
-        _Run(
-          "To the best of my knowledge, he/she didn't take part of any activity "
-          'subversive of the state or discipline of this',
-          calligRegular,
-        )
-      ],
-      leftMargin,
-      rightEdge,
-      yBody4,
-      brushInk,
-      calligraphyAscentRatio,
-    );
-
-    _drawAt(
-        g,
-        'institute during his/her study, I wish his/her every Success in life.',
+      ),
+      _Run(data.heldOn.trim(), calligBold),
+      _Run(
+        '. His/her Registration was issued by Bangladesh Nursing and '
+        'Midwifery Council (BNMC).',
         calligRegular,
-        brushInk,
-        leftMargin,
-        yBody5,
-        calligraphyAscentRatio,
-        620);
+      ),
+    ];
+
+    double yNext = _drawParagraph(g, paragraph1, leftMargin, rightEdge,
+        yAddress, brushInk, calligraphyAscentRatio);
+
+    // Blank line between the two paragraphs, as in the reference.
+    yNext += bodyLeading;
+
+    final List<_Run> paragraph2 = [
+      _Run(
+        "To the best of my knowledge, he/she didn't take part of any "
+        'activity subversive of the state or discipline of this institute '
+        'during his/her study, I wish his/her every Success in life.',
+        calligRegular,
+      ),
+    ];
+
+    _drawParagraph(g, paragraph2, leftMargin, rightEdge, yNext, brushInk,
+        calligraphyAscentRatio);
 
     // ---------------- principal ----------------
     _drawAt(g, principalLabel, serifPrincipal, brushInk, 685.55, yPrincipal,
@@ -444,25 +414,85 @@ class TestimonialPdfService {
     return words;
   }
 
-  /// Render styled runs justified so the final glyph lands on [xEnd].
-  static void _justify(PdfGraphics g, List<_Run> runs, double xStart,
-      double xEnd, double baselineFromTop, PdfBrush brush, double ratio) {
-    final words = _tokenize(runs);
-    if (words.isEmpty) return;
+  /// Greedy line-breaker. Packs [words] into lines no wider than
+  /// [maxWidth] at natural spacing.
+  ///
+  /// This mirrors `_wrap_words` in modules/testimonial_engine.py exactly,
+  /// so the Python CLI and this app break lines in the same places.
+  static List<List<_Word>> _wrapWords(
+      List<_Word> words, double maxWidth, double spaceWidth) {
+    final List<List<_Word>> lines = [];
+    List<_Word> current = [];
+    double currentWidth = 0;
 
-    double natural = 0;
     for (final word in words) {
-      natural += word.width();
+      final double w = word.width();
+      final double tentative =
+          current.isEmpty ? w : currentWidth + spaceWidth + w;
+
+      if (current.isNotEmpty && tentative > maxWidth) {
+        lines.add(current);
+        current = [word];
+        currentWidth = w;
+      } else {
+        current.add(word);
+        currentWidth = tentative;
+      }
     }
 
-    final int gaps = words.length - 1;
+    if (current.isNotEmpty) lines.add(current);
+    return lines;
+  }
+
+  /// Reflow styled runs into as many justified lines as the content needs.
+  ///
+  /// Line breaks are computed from the ACTUAL measured text, so short
+  /// field values no longer leave a line stretched across the full
+  /// column. Every line is justified except the last, which is set flush
+  /// left in the normal typographic manner.
+  ///
+  /// Returns the top-down baseline the NEXT block should start on.
+  static double _drawParagraph(
+      PdfGraphics g,
+      List<_Run> runs,
+      double xStart,
+      double xEnd,
+      double yFirst,
+      PdfBrush brush,
+      double ratio,
+      {double leading = bodyLeading}) {
+    final words = _tokenize(runs);
+    if (words.isEmpty) return yFirst;
+
+    final double spaceWidth =
+        words.first.parts.first.font.measureString(' ').width;
+    final lines = _wrapWords(words, xEnd - xStart, spaceWidth);
+
+    double y = yFirst;
+    for (int i = 0; i < lines.length; i++) {
+      _drawLineWords(g, lines[i], xStart, xEnd, y, brush, ratio,
+          justify: i != lines.length - 1, spaceWidth: spaceWidth);
+      y += leading;
+    }
+    return y;
+  }
+
+  /// Draw one already-broken line of words.
+  static void _drawLineWords(PdfGraphics g, List<_Word> words, double xStart,
+      double xEnd, double baselineFromTop, PdfBrush brush, double ratio,
+      {required bool justify, required double spaceWidth}) {
+    if (words.isEmpty) return;
+
     double space;
-    if (gaps <= 0) {
-      space = 0;
+    if (!justify || words.length == 1) {
+      space = spaceWidth;
     } else {
-      space = (xEnd - xStart - natural) / gaps;
-      final double minSpace =
-          words.first.parts.first.font.measureString(' ').width * 0.62;
+      double natural = 0;
+      for (final word in words) {
+        natural += word.width();
+      }
+      space = (xEnd - xStart - natural) / (words.length - 1);
+      final double minSpace = spaceWidth * 0.62;
       if (space < minSpace) space = minSpace;
     }
 

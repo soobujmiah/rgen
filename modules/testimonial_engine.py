@@ -176,11 +176,9 @@ Y_TITLE = 191.35               # "Testimonial"
 Y_CERTIFY = 210.85             # "This is to certify that"
 Y_NAME = 244.10                # student name
 Y_ADDRESS = 274.20             # S/D of ... Dist ... , is a
-Y_BODY1 = 293.00               # regular Student of ...
-Y_BODY2 = 311.80               # Paramedic Course ... held on <DATE> ...
-Y_BODY3 = 330.60               # issued by BNMC.
-Y_BODY4 = 368.20               # To the best of my knowledge ...
-Y_BODY5 = 387.00               # institute during his/her study ...
+# Body baselines are no longer fixed: _draw_paragraph reflows from
+# Y_ADDRESS downwards using BODY_LEADING, so the block grows or shrinks
+# with the real content instead of assuming five lines.
 Y_PRINCIPAL = 479.25           # "Principal"
 Y_CONTACT = 521.45             # email + mobile footer
 Y_REF = 188.00                 # Ref# (left, above body)
@@ -351,28 +349,83 @@ def _draw_word(c, x, y, word, size):
     return cursor
 
 
-def _justify_to(c, x_start, x_end, y_top_down, runs, size=SIZE_BODY, colour=INK):
+def _wrap_words(c, words, max_width, size, space_width):
     """
-    Render styled runs justified so the final glyph lands on `x_end`.
-    Extra space is distributed evenly across inter-word gaps, which is
-    how the reference document achieves its flush-right body lines.
+    Greedy line-breaker. Packs `words` into lines no wider than
+    `max_width` at natural spacing, returning a list of word-lists.
     """
+    lines = []
+    current = []
+    current_w = 0.0
+
+    for word in words:
+        w = _word_width(c, word, size)
+        tentative = w if not current else current_w + space_width + w
+        if current and tentative > max_width:
+            lines.append(current)
+            current = [word]
+            current_w = w
+        else:
+            current = current + [word]
+            current_w = tentative
+
+    if current:
+        lines.append(current)
+    return lines
+
+
+def _draw_paragraph(c, x_start, x_end, y_first, runs, size=SIZE_BODY,
+                    colour=INK, leading=None):
+    """
+    Reflow styled runs into as many justified lines as the content needs.
+
+    This is the heart of the layout: line breaks are computed from the
+    ACTUAL measured text, so short field values no longer leave a line
+    stretched across the full column. Every line is justified except the
+    last, which is set flush left in the normal typographic manner.
+
+    Returns the top-down baseline that the NEXT block should start on.
+    """
+    leading = BODY_LEADING if leading is None else leading
+    words = _tokenize(runs)
+    if not words:
+        return y_first
+
+    space_width = c.stringWidth(" ", words[0][0][1], size)
+    lines = _wrap_words(c, words, x_end - x_start, size, space_width)
+
+    y = y_first
+    for idx, line in enumerate(lines):
+        is_last = idx == len(lines) - 1
+        # Hand the pre-split words straight to the renderer; re-tokenising
+        # a flattened run list would weld them back together.
+        _draw_line_words(c, x_start, x_end, y, line, size, colour,
+                         justify=not is_last, space_width=space_width)
+        y += leading
+
+    return y
+
+
+def _draw_line_words(c, x_start, x_end, y_top_down, words, size, colour,
+                     justify, space_width):
+    """Draw one already-broken line of words."""
     y = _y(y_top_down)
     c.setFillColor(colour)
 
-    words = _tokenize(runs)
     if not words:
+        return
+
+    if not justify or len(words) == 1:
+        cursor = x_start
+        for word in words:
+            cursor = _draw_word(c, cursor, y, word, size)
+            cursor += space_width
         return
 
     natural = sum(_word_width(c, w, size) for w in words)
     gaps = len(words) - 1
-    if gaps <= 0:
-        _draw_word(c, x_start, y, words[0], size)
-        return
-
     space = (x_end - x_start - natural) / gaps
-    # Never collapse tighter than a real space; that would look broken.
-    min_space = c.stringWidth(" ", words[0][0][1], size) * 0.62
+    min_space = space_width * 0.62
     if space < min_space:
         space = min_space
 
@@ -451,7 +504,7 @@ def generate_testimonial(data, output_path, template_path=TEMPLATE_PDF):
     name = values["name"].upper()
     _draw_centered(c, Y_NAME, name, FONT_CALLIGRAPHY_BOLD, SIZE_BODY, INK)
 
-    # ---------------- Address line (justified, mixed weight) ----------------
+    # ---------------- Address + narrative (one reflowing paragraph) --------
     address_runs = [
         ("S/D of ", FONT_CALLIGRAPHY),
         (values["sd_of"], FONT_CALLIGRAPHY_BOLD),
@@ -465,41 +518,37 @@ def generate_testimonial(data, output_path, template_path=TEMPLATE_PDF):
         (values["dist"], FONT_CALLIGRAPHY_BOLD),
         (", is a", FONT_CALLIGRAPHY),
     ]
-    _justify_to(c, LEFT_MARGIN, RIGHT_EDGE, Y_ADDRESS, address_runs)
-
     # ---------------- Body paragraph ----------------
+    # The address sentence and the narrative that follows are ONE continuous
+    # paragraph in the reference document. Treating them as such lets the
+    # line-breaker reflow around however long the student's real details
+    # are, instead of forcing pre-baked breaks that only suit reference-
+    # length data.
     duration = values["course_duration"]
-    line1 = [(
-        f"regular Student of Rabeya Community Paramedic Institute. "
-        f"He/She has completed {duration} Community",
+    para1 = address_runs + [(
+        f" regular Student of Rabeya Community Paramedic Institute. "
+        f"He/She has completed {duration} Community Paramedic Course. "
+        f"He/She appeared at the Final Examination, held on ",
+        FONT_CALLIGRAPHY,
+    ), (
+        values["held_on"], FONT_CALLIGRAPHY_BOLD,
+    ), (
+        ". His/her Registration was issued by Bangladesh Nursing and "
+        "Midwifery Council (BNMC).",
         FONT_CALLIGRAPHY,
     )]
-    _justify_to(c, LEFT_MARGIN, RIGHT_EDGE, Y_BODY1, line1)
+    y_next = _draw_paragraph(c, LEFT_MARGIN, RIGHT_EDGE, Y_ADDRESS, para1)
 
-    line2 = [
-        ("Paramedic Course. He/She appeared at the Final Examination, held on ",
-         FONT_CALLIGRAPHY),
-        (values["held_on"], FONT_CALLIGRAPHY_BOLD),
-        (". His/her Registration was", FONT_CALLIGRAPHY),
-    ]
-    _justify_to(c, LEFT_MARGIN, RIGHT_EDGE, Y_BODY2, line2)
+    # Blank line between the two paragraphs, as in the reference.
+    y_next += BODY_LEADING
 
-    c.setFont(FONT_CALLIGRAPHY, SIZE_BODY)
-    c.setFillColor(INK)
-    c.drawString(LEFT_MARGIN, _y(Y_BODY3),
-                 "issued by Bangladesh Nursing and Midwifery Council (BNMC).")
-
-    line4 = [(
+    para2 = [(
         "To the best of my knowledge, he/she didn't take part of any activity "
-        "subversive of the state or discipline of this",
+        "subversive of the state or discipline of this institute during "
+        "his/her study, I wish his/her every Success in life.",
         FONT_CALLIGRAPHY,
     )]
-    _justify_to(c, LEFT_MARGIN, RIGHT_EDGE, Y_BODY4, line4)
-
-    c.setFont(FONT_CALLIGRAPHY, SIZE_BODY)
-    c.setFillColor(INK)
-    c.drawString(LEFT_MARGIN, _y(Y_BODY5),
-                 "institute during his/her study, I wish his/her every Success in life.")
+    _draw_paragraph(c, LEFT_MARGIN, RIGHT_EDGE, y_next, para2)
 
     # ---------------- Principal ----------------
     c.setFont(FONT_SERIF, SIZE_PRINCIPAL)

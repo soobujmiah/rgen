@@ -8,6 +8,7 @@ Generates bulk certificates and auto-exports to phone storage.
 import os
 import csv
 import sys
+from modules import raster
 from modules.certificate_engine import (
     generate_certificate,
     export_to_device_storage,
@@ -65,8 +66,13 @@ def create_sample_csv():
     print(f"\n[✓] Sample CSV created: {SAMPLE_CSV_PATH}")
     print(f"[✓] Blank CSV template created: {EMPTY_CSV_PATH}")
 
-def run_batch_mode(csv_path=None):
-    """Generates certificates for all rows in the given CSV file."""
+def run_batch_mode(csv_path=None, image_format=None, dpi=None):
+    """
+    Generates certificates for all rows in the given CSV file.
+
+    Set `image_format` to "png" or "jpg" to additionally rasterise every
+    generated PDF at `dpi` (default raster.DEFAULT_DPI).
+    """
     if not csv_path:
         default_csv = os.path.join(BASE_DIR, "bulk_students_example.csv")
         if not os.path.exists(default_csv):
@@ -92,11 +98,21 @@ def run_batch_mode(csv_path=None):
         print("[!] Warning: No data found in the CSV file.")
         return
         
+    if image_format and not raster.is_available():
+        print(f"[!] {raster.unavailable_message()}")
+        print("[!] Continuing with PDF output only.\n")
+        image_format = None
+
+    dpi = dpi or raster.DEFAULT_DPI
+    if image_format:
+        print(f"[*] Image export enabled: {image_format.upper()} @ {dpi} DPI")
+
     print(f"[*] Found {total} student records. Starting batch rendering...\n")
     
     success_count = 0
     fail_count = 0
     exported_count = 0
+    image_count = 0
     last_exported_dir = None
     
     for idx, row in enumerate(rows, start=1):
@@ -112,7 +128,26 @@ def run_batch_mode(csv_path=None):
             if exported:
                 exported_count += 1
                 last_exported_dir = os.path.dirname(exported)
-            print(f"  [{idx}/{total}] [✓] Success: {name} -> {filename}")
+
+            note = ""
+            if image_format:
+                # Never let a raster failure fail the row; the PDF is
+                # already safely written and is the document of record.
+                try:
+                    images = raster.pdf_to_images(
+                        output_file, fmt=image_format, dpi=dpi
+                    )
+                    for image in images:
+                        export_to_device_storage(
+                            image, subfolder="certificates",
+                            custom_filename=os.path.basename(image),
+                        )
+                    image_count += len(images)
+                    note = f" (+{image_format})"
+                except Exception as img_exc:
+                    note = f" (image failed: {img_exc})"
+
+            print(f"  [{idx}/{total}] [✓] Success: {name} -> {filename}{note}")
             success_count += 1
         except Exception as e:
             print(f"  [{idx}/{total}] [X] Failed ({name}): {e}")
@@ -120,6 +155,8 @@ def run_batch_mode(csv_path=None):
             
     print(f"\n══════════════════════════════════════════════════")
     print(f" Total Processed: {success_count}/{total} Successful | {fail_count} Failed")
+    if image_format:
+        print(f" Images Written : {image_count} x {image_format.upper()} @ {dpi} DPI")
     print(f" Local Output   : {output_dir}")
     if last_exported_dir:
         print(f" Phone Storage  : {last_exported_dir}")
@@ -128,12 +165,53 @@ def run_batch_mode(csv_path=None):
         print(f" Tip: Run 'termux-setup-storage' to auto-save to /sdcard/Documents/shc")
     print(f"══════════════════════════════════════════════════\n")
 
+def _parse_args(argv):
+    """
+    Tiny hand-rolled parser so the script keeps working exactly as before
+    when called with just a CSV path.
+
+    Usage:
+        batch_certificate.py [CSV] [--png|--jpg] [--dpi N]
+        batch_certificate.py --sample
+    """
+    csv_path = None
+    image_format = None
+    dpi = None
+
+    index = 0
+    while index < len(argv):
+        arg = argv[index].strip()
+        low = arg.lower()
+
+        if low in ("--png", "--jpg", "--jpeg"):
+            image_format = "jpg" if low in ("--jpg", "--jpeg") else "png"
+        elif low in ("--images", "--image"):
+            image_format = "png"
+        elif low == "--dpi":
+            index += 1
+            if index < len(argv):
+                try:
+                    dpi = max(72, min(600, int(argv[index])))
+                except ValueError:
+                    print(f"[!] Ignoring invalid --dpi value: {argv[index]}")
+        elif low.startswith("--dpi="):
+            try:
+                dpi = max(72, min(600, int(low.split("=", 1)[1])))
+            except ValueError:
+                print(f"[!] Ignoring invalid {arg}")
+        elif not low.startswith("-"):
+            csv_path = arg
+
+        index += 1
+
+    return csv_path, image_format, dpi
+
+
 if __name__ == "__main__":
-    if len(sys.argv) > 1:
-        arg = sys.argv[1].strip()
-        if arg in ["--sample", "-s", "sample", "create-sample"]:
-            create_sample_csv()
-        else:
-            run_batch_mode(arg)
+    args = [a.strip() for a in sys.argv[1:]]
+
+    if args and args[0].lower() in ("--sample", "-s", "sample", "create-sample"):
+        create_sample_csv()
     else:
-        run_batch_mode()
+        path, fmt, resolution = _parse_args(args)
+        run_batch_mode(path, image_format=fmt, dpi=resolution)

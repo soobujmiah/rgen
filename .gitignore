@@ -6,6 +6,15 @@ output/certificates/*.pdf
 output/routines/*.pdf
 !output/certificates/.gitkeep
 !output/routines/.gitkeep
+
+# Rasterised exports (PNG/JPG) sit next to the PDFs they came from
+output/certificates/*.png
+output/certificates/*.jpg
+output/routines/*.png
+output/routines/*.jpg
+output/testimonials/*.png
+output/testimonials/*.jpg
+ci_output/
 .venv/
 env/
 output/testimonials/*.pdf

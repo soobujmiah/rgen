@@ -28,6 +28,7 @@ from modules.testimonial_engine import (
     safe_filename as testimonial_filename,
     FIELD_ORDER as TESTIMONIAL_FIELDS
 )
+from modules import raster
 
 class Colors:
     HEADER = '\033[95m'
@@ -71,6 +72,67 @@ def get_input(prompt_text, default="", required=True):
             print(f"{Colors.RED}  [!] This field is required. Please enter a valid value.{Colors.END}")
             continue
         return val
+
+
+# ==========================================
+# SHARED: PNG / JPG IMAGE EXPORT
+# ==========================================
+def offer_image_export(pdf_path, subfolder, exporter):
+    """
+    Offer to rasterise a freshly generated PDF to PNG or JPG.
+
+    Shared by all three tools so image export behaves identically
+    everywhere. The PDF is already safely on disk by this point, so any
+    problem here is reported but never destroys the real output.
+    """
+    if not raster.is_available():
+        print(f"  {Colors.YELLOW}[i] Image export unavailable - "
+              f"{raster.unavailable_message()}{Colors.END}\n")
+        return
+
+    answer = get_input(
+        "Also export as image? (n = no / png / jpg)",
+        default="n",
+        required=False,
+    ).strip().lower()
+
+    if answer in ("", "n", "no"):
+        print()
+        return
+
+    if answer in ("jpeg",):
+        answer = "jpg"
+    if answer not in ("png", "jpg"):
+        print(f"  {Colors.YELLOW}[i] '{answer}' is not a known format - "
+              f"skipping image export.{Colors.END}\n")
+        return
+
+    dpi_raw = get_input("Resolution in DPI (150 = web, 200 = default, 300 = print)",
+                        default=str(raster.DEFAULT_DPI), required=False)
+    try:
+        dpi = max(72, min(600, int(str(dpi_raw).strip())))
+    except (TypeError, ValueError):
+        dpi = raster.DEFAULT_DPI
+
+    print(f"\n{Colors.CYAN}[*] Rendering {answer.upper()} at {dpi} DPI...{Colors.END}")
+    try:
+        images = raster.pdf_to_images(pdf_path, fmt=answer, dpi=dpi)
+    except Exception as exc:
+        print(f"  {Colors.RED}[X] Image export failed: {exc}{Colors.END}")
+        print(f"  {Colors.YELLOW}(Your PDF is unaffected.){Colors.END}\n")
+        return
+
+    for image in images:
+        size_kb = os.path.getsize(image) / 1024.0
+        print(f"  {Colors.GREEN}{Colors.BOLD}Image      :{Colors.END} "
+              f"{Colors.UNDERLINE}{image}{Colors.END} ({size_kb:.1f} KB)")
+        phone = exporter(image, subfolder=subfolder,
+                         custom_filename=os.path.basename(image))
+        if phone:
+            print(f"  {Colors.GREEN}{Colors.BOLD}Phone Image:{Colors.END} "
+                  f"{Colors.YELLOW}{Colors.BOLD}{phone}{Colors.END}")
+    print()
+
 
 # ==========================================
 # 1. INTERNSHIP CERTIFICATE GENERATION FLOW
@@ -190,6 +252,8 @@ def generate_single_certificate_flow():
         if exported_path:
             print(f"  {Colors.GREEN}{Colors.BOLD}Phone Path :{Colors.END} {Colors.YELLOW}{Colors.BOLD}{exported_path}{Colors.END}")
             print(f"  {Colors.CYAN}(Open File Manager ➔ Documents ➔ rgen ➔ certificates){Colors.END}\n")
+
+        offer_image_export(saved_file, "certificates", export_certificate)
     except Exception as e:
         print(f"\n{Colors.RED}[X] Error: {e}{Colors.END}\n")
 
@@ -223,6 +287,8 @@ def generate_routine_flow():
         if exported_path:
             print(f"  {Colors.GREEN}{Colors.BOLD}Phone Storage   :{Colors.END} {Colors.YELLOW}{Colors.BOLD}{exported_path}{Colors.END}")
             print(f"  {Colors.CYAN}(Open File Manager ➔ Documents ➔ rgen ➔ routines){Colors.END}\n")
+
+        offer_image_export(saved_file, "routines", export_routine)
     except Exception as e:
         print(f"\n{Colors.RED}[X] Error: {e}{Colors.END}\n")
 
@@ -309,6 +375,8 @@ def generate_single_testimonial_flow():
         if exported_path:
             print(f"  {Colors.GREEN}{Colors.BOLD}Phone Path :{Colors.END} {Colors.YELLOW}{Colors.BOLD}{exported_path}{Colors.END}")
             print(f"  {Colors.CYAN}(Open File Manager ➔ Documents ➔ rgen ➔ testimonials){Colors.END}\n")
+
+        offer_image_export(saved_file, "testimonials", export_testimonial)
     except Exception as e:
         print(f"\n{Colors.RED}[X] Error: {e}{Colors.END}\n")
 

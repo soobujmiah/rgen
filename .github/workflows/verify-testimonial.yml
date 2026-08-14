@@ -180,6 +180,135 @@ jobs:
               assert rms < 1.0, f"{label} metrics drifted: {rms:.3f}%"
           PY
 
+      - name: Assert short field values do not blow open the spacing
+        run: |
+          python - <<'PY'
+          import pymupdf
+          from modules.testimonial_engine import generate_testimonial
+
+          # The exact short values that used to stretch a half-empty line
+          # across the full column ("Soo      blank      space").
+          short = dict(
+              name="Ufjfkgk", sd_of="Jfjvkbi", vill="Bcjv", po="Jvjvvj",
+              ps="Jfhc", dist="Jv M", held_on="OCTOBER-2025",
+              issue_date="14/08/2026", registration_no="Jvjv",
+              roll="Nvnvj", session="2023-2024",
+          )
+          generate_testimonial(short, "ci_output/short_fields.pdf")
+
+          # A deliberately long record must still stay inside the margins.
+          long = dict(
+              name="Mosammat Rehnuma Sultana Chowdhury",
+              sd_of="Muhammad Abdur Rahman Chowdhury",
+              vill="Uttar Char Bhabanipur Purba Para",
+              po="Chandanaish Pourashava-4380", ps="Chandanaish",
+              dist="Chattogram", held_on="NOVEMBER-2025",
+              issue_date="14/08/2026", registration_no="13192",
+              roll="25901765", session="2023-2024",
+          )
+          generate_testimonial(long, "ci_output/long_fields.pdf")
+
+          LEFT, RIGHT = 49.50, 794.05
+          BODY_SIZE = 12.0
+
+          # A normal word space at 12pt is ~4pt. The old fixed-line layout
+          # stretched short records to ~31pt gaps; anything past 2x the
+          # point size is the visual "blank space" defect, not
+          # justification. Word-level extraction is essential here: the
+          # span-level API merges adjacent words and hides the gaps.
+          MAX_GAP = BODY_SIZE * 2.0
+
+          for path in ("ci_output/short_fields.pdf", "ci_output/long_fields.pdf"):
+              doc = pymupdf.open(path)
+              page = doc[0]
+
+              rows = {}
+              for x0, y0, x1, y1, word, *_ in page.get_text("words"):
+                  rows.setdefault(round(y1, 1), []).append((x0, x1, word))
+
+              for baseline, words in rows.items():
+                  words.sort()
+
+                  for (_, prev_x1, prev_w), (next_x0, _, next_w) in zip(
+                      words, words[1:]
+                  ):
+                      gap = next_x0 - prev_x1
+                      if gap > MAX_GAP:
+                          raise SystemExit(
+                              f"{path}: {gap:.1f}pt gap between "
+                              f"{prev_w!r} and {next_w!r} "
+                              f"(limit {MAX_GAP:.1f}pt) - the line is being "
+                              f"stretched instead of reflowed"
+                          )
+
+                  # Nothing may spill outside the measured text column.
+                  x_min = min(w[0] for w in words)
+                  x_max = max(w[1] for w in words)
+                  if x_min < LEFT - 2 or x_max > RIGHT + 2:
+                      raise SystemExit(
+                          f"{path}: line at y={baseline} escapes the column "
+                          f"({x_min:.1f} .. {x_max:.1f}), "
+                          f"allowed {LEFT} .. {RIGHT}"
+                      )
+
+              widest = max(
+                  (b[0] - a[1])
+                  for words in rows.values()
+                  if len(words) > 1
+                  for a, b in zip(sorted(words), sorted(words)[1:])
+              )
+              print(f"[OK] {path}: widest word gap {widest:.1f}pt "
+                    f"(limit {MAX_GAP:.1f}pt), all lines inside the column")
+              doc.close()
+          PY
+
+      - name: Assert the PNG/JPG exporter works for every tool
+        run: |
+          python - <<'PY'
+          import os
+          from modules import raster
+
+          assert raster.is_available(), "pymupdf should be installed in CI"
+
+          pdf = "ci_output/short_fields.pdf"
+          produced = []
+
+          for fmt, min_kb in (("png", 20), ("jpg", 10)):
+              images = raster.pdf_to_images(
+                  pdf, out_dir="ci_output/image_export", fmt=fmt, dpi=150
+              )
+              assert images, f"{fmt}: no image produced"
+              for path in images:
+                  size_kb = os.path.getsize(path) / 1024.0
+                  assert path.lower().endswith(f".{fmt}"), path
+                  # A blank or failed render collapses to a tiny file.
+                  assert size_kb > min_kb, \
+                      f"{path} is only {size_kb:.1f} KB - likely blank"
+                  produced.append((path, size_kb))
+
+          # Verify the bytes really are the format they claim to be.
+          for path, _ in produced:
+              with open(path, "rb") as handle:
+                  head = handle.read(4)
+              if path.endswith(".png"):
+                  assert head == b"\\x89PNG", f"{path} is not a real PNG"
+              else:
+                  assert head[:2] == b"\\xff\\xd8", f"{path} is not a real JPEG"
+
+          for path, size_kb in produced:
+              print(f"[OK] {os.path.basename(path)} ({size_kb:.1f} KB)")
+          PY
+
+      - name: Assert batch image export flags work
+        run: |
+          python batch_testimonial.py bulk_testimonials_example.csv --jpg --dpi 120
+          python - <<'PY'
+          import glob
+          jpgs = glob.glob("output/testimonials/*.jpg")
+          assert jpgs, "batch --jpg produced no images"
+          print(f"[OK] batch image export wrote {len(jpgs)} JPG(s)")
+          PY
+
       - name: Render single testimonial
         run: |
           python - <<'PY'

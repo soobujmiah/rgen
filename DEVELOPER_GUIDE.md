@@ -204,6 +204,97 @@ the template, and `build-apk.yml` fails the build if the two drift apart.
 
 ---
 
+## 5c. Body Text Reflow (the "blank space" fix)
+
+### The defect
+The Testimonial body used to be **hard-split into five fixed lines**,
+each force-justified to the full column width. Those line breaks were
+pre-computed for reference-length data. Feed it a short village or
+father's name and line one carried far less text than the column — but
+was still stretched to `RIGHT_EDGE`, so the ~10 word gaps blew open to
+**~31 pt** each (a normal 12 pt word space is ~4 pt).
+
+### The fix
+Real greedy line-breaking, in `_draw_paragraph`:
+
+1. `_tokenize` splits the styled runs into words, keeping multi-font
+   words (a bold value welded to a regular comma) intact.
+2. `_wrap_words` packs them into lines using **measured** widths.
+3. Each line is justified **except the last**, which is set flush left —
+   standard typographic practice, and the thing that actually kills the
+   stretched-line look.
+
+The address sentence and the narrative that follows it are now fed in as
+**one continuous paragraph**, so text flows across the break naturally
+instead of being pinned to a fixed baseline.
+
+Because the block grows and shrinks, the old `Y_BODY1..Y_BODY5`
+constants are gone. Layout starts at `Y_ADDRESS` and advances by
+`BODY_LEADING` (18.80 pt) per line.
+
+### Keeping the two engines identical
+`_wrap_words` / `_draw_paragraph` in `modules/testimonial_engine.py` and
+`_wrapWords` / `_drawParagraph` in
+`android_app/lib/services/testimonial_pdf.dart` are line-for-line
+equivalents. **Change one, change the other**, or the CLI and the APK
+will break lines in different places.
+
+CI renders a deliberately short record and a deliberately long one, then
+asserts via word-level extraction that no gap exceeds `2 x` the point
+size and that no line escapes the column. Use `page.get_text("words")`
+for this, never spans: the span API merges adjacent words and hides the
+very gaps being tested.
+
+---
+
+## 5d. Image Export (PNG / JPG)
+
+Every tool can emit a picture of the document as well as the PDF.
+
+### Python CLI — `modules/raster.py`
+One shared rasteriser, so a new generator gets image output for free.
+
+```python
+from modules import raster
+raster.pdf_to_images("out.pdf", fmt="png", dpi=200)   # -> ["/abs/out.png"]
+```
+
+* Backed by **PyMuPDF**, which is an **optional** dependency. Missing it
+  disables image export only — PDFs still generate, and the CLI prints an
+  actionable install hint instead of a stack trace. Guard with
+  `raster.is_available()`.
+* Multi-page documents get `_p1`, `_p2` suffixes; single-page stay clean.
+* JPEG output drops the alpha channel first, so transparency can never
+  encode as black.
+
+Interactive flows call `offer_image_export()` in `main.py`. Batch scripts
+take flags:
+
+```bash
+python3 batch_testimonial.py students.csv --jpg --dpi 300
+python3 batch_certificate.py students.csv --png
+```
+
+Passing no flag keeps the original PDF-only behaviour exactly.
+
+### Flutter — `android_app/lib/services/image_export_service.dart`
+Mirrors the Python API. Rendering goes through `Printing.raster`, which
+drives Android's own `PdfRenderer`, so the output matches the on-screen
+preview — embedded font subsets, alpha-masked artwork and the soft-masked
+watermark included. **No new native dependency**: `printing` was already
+in `pubspec.yaml`; only `image` (for JPEG re-encoding) was added.
+
+* Single documents: the image icon in `PreviewScreen`'s app bar opens a
+  format + resolution sheet (150 / 200 / 300 DPI).
+* Bulk screens: an "Also export images" switch with a PNG/JPG selector.
+
+### The rule that matters
+**A raster failure must never fail the document.** In every call site the
+PDF is written first and is the record of truth; image errors are caught,
+reported, and the run continues.
+
+---
+
 ## 6. Step-by-Step: How to Add a New Tool
 
 Suppose you want to add a new tool called **"Admit Card Generator"** (`admit_card`):
