@@ -1,7 +1,7 @@
 /// ===================================================================
 /// RGEN - Testimonial data model
 /// ===================================================================
-/// Holds the 13 fully editable fields of the RCPI Testimonial.
+/// Holds the 14 fully editable fields of the RCPI Testimonial.
 /// Field keys deliberately match the Python engine and the CSV columns
 /// used by `batch_testimonial.py`, so a spreadsheet authored on Termux
 /// imports into the Android app unchanged, and vice-versa.
@@ -46,6 +46,10 @@ class TestimonialModel {
   /// Course length phrase woven into the body paragraph.
   String courseDuration;
 
+  /// Serial number printed top-left above the Ref# line, e.g. `SL-0001`.
+  /// Blank hides the line entirely; bulk mode auto-fills it.
+  String slNo;
+
   static const String defaultHeldOn = 'OCTOBER-2025';
   static const String defaultSession = '2023-2024';
   static const String defaultRefNo = 'RCPI/BNC/PROSA-77/2014/663';
@@ -65,6 +69,7 @@ class TestimonialModel {
     this.session = defaultSession,
     this.refNo = defaultRefNo,
     this.courseDuration = defaultCourseDuration,
+    this.slNo = '',
   });
 
   /// Build from a CSV row / map. Missing keys fall back to defaults so a
@@ -91,6 +96,7 @@ class TestimonialModel {
       session: pick('session', defaultSession),
       refNo: pick('ref_no', defaultRefNo),
       courseDuration: pick('course_duration', defaultCourseDuration),
+      slNo: pick('sl_no'),
     );
   }
 
@@ -108,6 +114,7 @@ class TestimonialModel {
         'session': session,
         'ref_no': refNo,
         'course_duration': courseDuration,
+        'sl_no': slNo,
       };
 
   /// CSV header order shared with the Python CLI tool.
@@ -125,6 +132,7 @@ class TestimonialModel {
     'session',
     'ref_no',
     'course_duration',
+    'sl_no',
   ];
 
   /// Filesystem-safe output filename, e.g. `Aeysha_Akter_Testimonial.pdf`.

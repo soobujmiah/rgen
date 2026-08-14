@@ -222,9 +222,17 @@ jobs:
               doc = pymupdf.open(path)
               page = doc[0]
 
+              # Only the flowing body paragraphs are justified. The
+              # right-hand meta block is deliberately colon-aligned with
+              # wide padding, so exclude it (x > 560) along with the
+              # header and footer bands.
               rows = {}
               for x0, y0, x1, y1, word, *_ in page.get_text("words"):
+                  if x0 > 560 or not (260 <= y1 <= 400):
+                      continue
                   rows.setdefault(round(y1, 1), []).append((x0, x1, word))
+
+              assert rows, f"{path}: no body text found to check"
 
               for baseline, words in rows.items():
                   words.sort()
@@ -260,6 +268,103 @@ jobs:
               print(f"[OK] {path}: widest word gap {widest:.1f}pt "
                     f"(limit {MAX_GAP:.1f}pt), all lines inside the column")
               doc.close()
+          PY
+
+      - name: Assert words are separated (no collapsed spaces)
+        run: |
+          python - <<'PY'
+          import pymupdf
+
+          # Regression guard for the Syncfusion measureString(' ') trap:
+          # that call TRIMS whitespace and returns ~0, which collapsed every
+          # word gap and produced "Toothebestofmyknowledge". The Dart engine
+          # now measures a space as width("a a") - width("aa"); this check
+          # makes sure the rendered output really does have gaps.
+          doc = pymupdf.open("ci_output/short_fields.pdf")
+          page = doc[0]
+
+          words = page.get_text("words")
+          assert words, "no text extracted"
+
+          rows = {}
+          for x0, y0, x1, y1, word, *_ in words:
+              rows.setdefault(round(y1, 1), []).append((x0, x1, word))
+
+          checked = 0
+          for baseline, items in rows.items():
+              if len(items) < 2:
+                  continue
+              items.sort()
+              for (_, prev_x1, prev_w), (next_x0, _, next_w) in zip(
+                  items, items[1:]
+              ):
+                  gap = next_x0 - prev_x1
+                  # Touching or overlapping glyphs mean the space vanished.
+                  if gap < 0.8:
+                      raise SystemExit(
+                          f"words are running together: {prev_w!r} + {next_w!r} "
+                          f"have only a {gap:.2f}pt gap"
+                      )
+                  checked += 1
+
+          # The footer label must not weld itself to the address.
+          text = page.get_text()
+          assert "Email:rabeya" not in text.replace(" ", "") or \
+                 "Email: " in text, "footer label lost its trailing space"
+
+          print(f"[OK] {checked} word pairs all correctly separated")
+          doc.close()
+          PY
+
+      - name: Assert the colon-aligned meta block and SL number
+        run: |
+          python - <<'PY'
+          import pymupdf
+          from modules.testimonial_engine import (
+              generate_testimonial, META_COLON_X, META_VALUE_X, SL_X,
+          )
+
+          data = dict(
+              sl_no="SL-0001", name="Saiod Owaliullah", sd_of="Mostafa",
+              vill="Hafiz Mida Kanfi", po="Balarhat", ps="Bhedarganj",
+              dist="Shariatpur", held_on="OCTOBER-2025",
+              issue_date="02/04/2026", registration_no="13198",
+              roll="25901772", session="2023-2024",
+          )
+          generate_testimonial(data, "ci_output/meta_layout.pdf")
+
+          doc = pymupdf.open("ci_output/meta_layout.pdf")
+          page = doc[0]
+
+          # Every colon in the meta block must share one x position.
+          colons = [
+              w for w in page.get_text("words")
+              if w[4] == ":" and w[0] > 600
+          ]
+          assert len(colons) == 4, f"expected 4 meta colons, found {len(colons)}"
+          for x0, *_ in colons:
+              assert abs(x0 - META_COLON_X) < 2.0, \
+                  f"colon at {x0:.1f} is not aligned to {META_COLON_X}"
+
+          # Values must all start at the same x, after the colon.
+          values = {"02/04/2026", "13198", "25901772", "2023-2024"}
+          found = {
+              w[4]: w[0] for w in page.get_text("words") if w[4] in values
+          }
+          assert len(found) == 4, f"missing meta values: {values - set(found)}"
+          for word, x0 in found.items():
+              assert abs(x0 - META_VALUE_X) < 2.5, \
+                  f"value {word!r} starts at {x0:.1f}, expected {META_VALUE_X}"
+
+          # The SL line must be present, top-left.
+          sl = [w for w in page.get_text("words") if w[4].startswith("SL-")]
+          assert sl, "SL number missing"
+          assert abs(sl[0][0] - SL_X) < 2.0, \
+              f"SL at x={sl[0][0]:.1f}, expected {SL_X}"
+
+          print(f"[OK] 4 colons aligned at x={META_COLON_X}, "
+                f"values at x={META_VALUE_X}, SL at x={SL_X}")
+          doc.close()
           PY
 
       - name: Assert the PNG/JPG exporter works for every tool

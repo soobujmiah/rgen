@@ -43,6 +43,7 @@ class _TestimonialFormScreenState extends State<TestimonialFormScreen> {
       TextEditingController(text: TestimonialModel.defaultRefNo);
   final _courseDurationController =
       TextEditingController(text: TestimonialModel.defaultCourseDuration);
+  final _slNoController = TextEditingController();
 
   bool _isLoading = false;
 
@@ -61,6 +62,7 @@ class _TestimonialFormScreenState extends State<TestimonialFormScreen> {
     _sessionController.dispose();
     _refNoController.dispose();
     _courseDurationController.dispose();
+    _slNoController.dispose();
     super.dispose();
   }
 
@@ -97,6 +99,7 @@ class _TestimonialFormScreenState extends State<TestimonialFormScreen> {
       session: _sessionController.text.trim(),
       refNo: _refNoController.text.trim(),
       courseDuration: _courseDurationController.text.trim(),
+      slNo: _slNoController.text.trim(),
     );
 
     try {
@@ -200,6 +203,8 @@ class _TestimonialFormScreenState extends State<TestimonialFormScreen> {
                       hint: 'e.g. RCPI/BNC/PROSA-77/2014/663', required: true),
                   _field(_courseDurationController, 'Course Duration',
                       hint: 'e.g. Two (02) years', required: true),
+                  _field(_slNoController, 'Serial No (SL)',
+                      hint: 'e.g. SL-0001 - leave blank to hide the line'),
 
                   const SizedBox(height: 24),
                   FilledButton.icon(

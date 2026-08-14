@@ -181,14 +181,22 @@ Y_ADDRESS = 274.20             # S/D of ... Dist ... , is a
 # with the real content instead of assuming five lines.
 Y_PRINCIPAL = 479.25           # "Principal"
 Y_CONTACT = 521.45             # email + mobile footer
+Y_SL = 169.20                  # SL no (left, above Ref#)
 Y_REF = 188.00                 # Ref# (left, above body)
+SL_X = 57.60                   # measured from the reference document
 
-# Right-hand meta column
+# Right-hand meta column.
+# The reference aligns this block on the COLONS: labels start at META_X,
+# every colon is painted at META_COLON_X, and every value at META_VALUE_X.
+# That keeps the dates and numbers in one clean vertical column however
+# long the individual labels are.
 META_X = 571.50
-Y_META_ISSUE = 134.50
-Y_META_REG = 150.85
-Y_META_ROLL = 167.20
-Y_META_SESSION = 183.55
+META_COLON_X = 663.50
+META_VALUE_X = 670.00
+Y_META_ISSUE = 134.90
+Y_META_REG = 150.90
+Y_META_ROLL = 167.30
+Y_META_SESSION = 183.60
 
 # Decorative rules (x_start, x_end, y_top_down, colour, line_width)
 RULE_HEADER = (189.25, 654.30, 75.75, CYAN_HEADER, 1.90)
@@ -233,6 +241,7 @@ FIELD_ORDER = [
     ("session",         "Session",                      "2023-2024",                        True),
     ("ref_no",          "Reference No (Ref#)",          "RCPI/BNC/PROSA-77/2014/663",       True),
     ("course_duration", "Course Duration",              "Two (02) years",                   True),
+    ("sl_no",           "Serial No (SL) [blank = auto]", "",                                False),
 ]
 
 DEFAULTS = {key: default for key, _label, default, _req in FIELD_ORDER}
@@ -477,6 +486,13 @@ def generate_testimonial(data, output_path, template_path=TEMPLATE_PDF):
     _draw_centered(c, Y_TAGLINE, INSTITUTE_TAGLINE, FONT_SERIF_BOLD,
                    SIZE_TAGLINE, CYAN_HEADER)
 
+    # ---------------- SL no (left, above Ref#) ----------------
+    sl_no = values.get("sl_no", "").strip()
+    if sl_no:
+        c.setFont(FONT_SERIF, SIZE_META)
+        c.setFillColor(BLACK)
+        c.drawString(SL_X, _y(Y_SL), sl_no)
+
     # ---------------- Ref # (left, above the title band) ----------------
     ref_no = values["ref_no"]
     if ref_no:
@@ -484,13 +500,19 @@ def generate_testimonial(data, output_path, template_path=TEMPLATE_PDF):
         c.setFillColor(BLACK)
         c.drawString(55.95, _y(Y_REF), f"Ref# {ref_no}")
 
-    # ---------------- Right-hand meta column ----------------
+    # ---------------- Right-hand meta column (colon-aligned) ------------
     c.setFont(FONT_SERIF, SIZE_META)
     c.setFillColor(BLACK)
-    c.drawString(META_X, _y(Y_META_ISSUE), f"Issue Date: {values['issue_date']}")
-    c.drawString(META_X, _y(Y_META_REG), f"Registration No: {values['registration_no']}")
-    c.drawString(META_X, _y(Y_META_ROLL), f"Roll: {values['roll']}")
-    c.drawString(META_X, _y(Y_META_SESSION), f"Session: {values['session']}")
+    for y_pos, label, value in (
+        (Y_META_ISSUE, "Issue Date", values["issue_date"]),
+        (Y_META_REG, "Registration No", values["registration_no"]),
+        (Y_META_ROLL, "Roll", values["roll"]),
+        (Y_META_SESSION, "Session", values["session"]),
+    ):
+        baseline = _y(y_pos)
+        c.drawString(META_X, baseline, label)
+        c.drawString(META_COLON_X, baseline, ":")
+        c.drawString(META_VALUE_X, baseline, str(value))
 
     # ---------------- Title ----------------
     _draw_centered(c, Y_TITLE, DOC_TITLE, FONT_CALLIGRAPHY_BOLD,

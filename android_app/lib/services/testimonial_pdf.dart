@@ -77,11 +77,22 @@ class TestimonialPdfService {
   static const double yContact = 521.45;
   static const double yRef = 188.00;
 
+  /// SL no, printed above the Ref# line. Measured from the reference doc.
+  static const double ySl = 169.20;
+  static const double slX = 57.60;
+
+  // The reference aligns the meta block on the COLONS: labels start at
+  // metaX, every colon lands on metaColonX and every value on
+  // metaValueX, so the dates and numbers form one clean column however
+  // long the individual labels are. Must stay in step with
+  // modules/testimonial_engine.py.
   static const double metaX = 571.50;
-  static const double yMetaIssue = 134.50;
-  static const double yMetaReg = 150.85;
-  static const double yMetaRoll = 167.20;
-  static const double yMetaSession = 183.55;
+  static const double metaColonX = 663.50;
+  static const double metaValueX = 670.00;
+  static const double yMetaIssue = 134.90;
+  static const double yMetaReg = 150.90;
+  static const double yMetaRoll = 167.30;
+  static const double yMetaSession = 183.60;
 
   // ---------------- decorative rules ----------------
   static const double ruleHeaderX1 = 189.25;
@@ -239,21 +250,33 @@ class TestimonialPdfService {
     _drawCentered(g, instituteTagline, serifHeader, brushCyan, yTagline,
         serifAscentRatio);
 
+    // ---------------- SL no (above Ref#) ----------------
+    if (data.slNo.trim().isNotEmpty) {
+      _drawAt(g, data.slNo.trim(), serifMeta, brushBlack, slX, ySl,
+          serifAscentRatio, 200);
+    }
+
     // ---------------- Ref# ----------------
     if (data.refNo.trim().isNotEmpty) {
       _drawAt(g, 'Ref# ${data.refNo.trim()}', serifMeta, brushBlack, 55.95,
           yRef, serifAscentRatio, 400);
     }
 
-    // ---------------- right-hand meta column ----------------
-    _drawAt(g, 'Issue Date: ${data.issueDate.trim()}', serifMeta, brushBlack,
-        metaX, yMetaIssue, serifAscentRatio, 260);
-    _drawAt(g, 'Registration No: ${data.registrationNo.trim()}', serifMeta,
-        brushBlack, metaX, yMetaReg, serifAscentRatio, 260);
-    _drawAt(g, 'Roll: ${data.roll.trim()}', serifMeta, brushBlack, metaX,
-        yMetaRoll, serifAscentRatio, 260);
-    _drawAt(g, 'Session: ${data.session.trim()}', serifMeta, brushBlack, metaX,
-        yMetaSession, serifAscentRatio, 260);
+    // ---------------- right-hand meta column (colon-aligned) ----------
+    for (final row in <List<dynamic>>[
+      [yMetaIssue, 'Issue Date', data.issueDate.trim()],
+      [yMetaReg, 'Registration No', data.registrationNo.trim()],
+      [yMetaRoll, 'Roll', data.roll.trim()],
+      [yMetaSession, 'Session', data.session.trim()],
+    ]) {
+      final double y = row[0] as double;
+      _drawAt(g, row[1] as String, serifMeta, brushBlack, metaX, y,
+          serifAscentRatio, 120);
+      _drawAt(g, ':', serifMeta, brushBlack, metaColonX, y,
+          serifAscentRatio, 12);
+      _drawAt(g, row[2] as String, serifMeta, brushBlack, metaValueX, y,
+          serifAscentRatio, 160);
+    }
 
     // ---------------- title ----------------
     _drawCentered(g, docTitle, calligTitle, brushCyan, yTitle,
@@ -330,7 +353,11 @@ class TestimonialPdfService {
 
     // ---------------- contact footer ----------------
     const String emailLabel = 'Email: ';
-    final double wLabel = serifMeta.measureString(emailLabel).width;
+    // measureString trims the trailing space, so add it back explicitly -
+    // otherwise the label collides with the address ("Email:rabeya...").
+    final double wLabel =
+        serifMeta.measureString(emailLabel.trimRight()).width +
+            _spaceWidthOf(serifMeta);
     final double wEmail = serifMeta.measureString(contactEmail).width;
     final double wMobile = serifMeta.measureString(contactMobile).width;
     final double startX = (pageWidth - (wLabel + wEmail + wMobile)) / 2.0;
@@ -414,6 +441,22 @@ class TestimonialPdfService {
     return words;
   }
 
+  /// Width of a single space in [font].
+  ///
+  /// Syncfusion's `measureString` TRIMS whitespace, so measuring `' '`
+  /// directly returns ~0 and every word gap collapses (the words run
+  /// together as "Toothebestofmyknowledge"). Measuring the difference
+  /// between "a a" and "aa" recovers the real advance width and is
+  /// immune to that trimming.
+  static double _spaceWidthOf(PdfFont font) {
+    final double withSpace = font.measureString('a a').width;
+    final double without = font.measureString('aa').width;
+    final double delta = withSpace - without;
+    if (delta > 0.1) return delta;
+    // Last-resort fallback: a space is ~1/4 em in these faces.
+    return font.size * 0.25;
+  }
+
   /// Greedy line-breaker. Packs [words] into lines no wider than
   /// [maxWidth] at natural spacing.
   ///
@@ -464,8 +507,7 @@ class TestimonialPdfService {
     final words = _tokenize(runs);
     if (words.isEmpty) return yFirst;
 
-    final double spaceWidth =
-        words.first.parts.first.font.measureString(' ').width;
+    final double spaceWidth = _spaceWidthOf(words.first.parts.first.font);
     final lines = _wrapWords(words, xEnd - xStart, spaceWidth);
 
     double y = yFirst;
