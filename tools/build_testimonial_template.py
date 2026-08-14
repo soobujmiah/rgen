@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """
 ====================================================================
  RGEN - Testimonial Base Template Builder
@@ -51,8 +50,8 @@ PAGE_HEIGHT = 595.0
 # Placement of the artwork, in PDF user space (origin = bottom-left).
 # These numbers were recovered from the original reference document by
 # composing its content-stream CTMs, so the output is pixel-faithful.
-BORDER_BOX = (-3.65, -1.95, 845.85, 599.05)   # x, y, width, height (full bleed)
-SEAL_BOX = (385.35, 422.20, 72.85, 72.85)     # x, y, width, height
+BORDER_BOX = (-3.65, -1.95, 845.85, 599.05)  # x, y, width, height (full bleed)
+SEAL_BOX = (385.35, 422.20, 72.85, 72.85)  # x, y, width, height
 
 # The "Old Logo" watermark. Geometry is lifted verbatim from the reference
 # document ("All Merged"), whose content stream draws it as:
@@ -60,7 +59,7 @@ SEAL_BOX = (385.35, 422.20, 72.85, 72.85)     # x, y, width, height
 # i.e. a 421pt square whose centre lands on (421, 297.5) - the exact centre
 # of the 842x595 page. The reference used 15% alpha; RGEN standardises on
 # 10% so the body copy stays crisp on cheap laser printers.
-WATERMARK_BOX = (210.5, 87.0, 421.0, 421.0)   # x, y, width, height
+WATERMARK_BOX = (210.5, 87.0, 421.0, 421.0)  # x, y, width, height
 WATERMARK_ALPHA = 0.10
 
 
@@ -106,10 +105,9 @@ class PdfWriter:
         out += b"0000000000 65535 f \n"
         for num in range(1, count):
             out += f"{offsets[num]:010d} 00000 n \n".encode("latin-1")
-        out += (
-            f"trailer\n<< /Size {count} /Root 1 0 R >>\n"
-            f"startxref\n{xref_pos}\n%%EOF\n"
-        ).encode("latin-1")
+        out += (f"trailer\n<< /Size {count} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n").encode(
+            "latin-1"
+        )
         return bytes(out)
 
 
@@ -166,8 +164,7 @@ def main():
     # non-stroking (fill + image) alpha, /CA the stroking alpha.
     gs_obj = writer.add(
         (
-            f"<< /Type /ExtGState /ca {WATERMARK_ALPHA:g} "
-            f"/CA {WATERMARK_ALPHA:g} /BM /Normal >>"
+            f"<< /Type /ExtGState /ca {WATERMARK_ALPHA:g} /CA {WATERMARK_ALPHA:g} /BM /Normal >>"
         ).encode("latin-1")
     )
 
@@ -176,26 +173,19 @@ def main():
     wx, wy, ww, wh = WATERMARK_BOX
     content = (
         # opaque white paper
-        "q 1 1 1 rg 0 0 {pw} {ph} re f Q\n"
+        f"q 1 1 1 rg 0 0 {PAGE_WIDTH} {PAGE_HEIGHT} re f Q\n"
         # ghosted institutional watermark, painted before every other
         # layer so the border, seal and runtime text all sit on top of it
-        "q /GsWatermark gs {ww} 0 0 {wh} {wx} {wy} cm /ImWatermark Do Q\n"
+        f"q /GsWatermark gs {ww} 0 0 {wh} {wx} {wy} cm /ImWatermark Do Q\n"
         # full-bleed gold border
-        "q {bw} 0 0 {bh} {bx} {by} cm /ImBorder Do Q\n"
+        f"q {bw} 0 0 {bh} {bx} {by} cm /ImBorder Do Q\n"
         # institutional seal
-        "q {sw} 0 0 {sh} {sx} {sy} cm /ImSeal Do Q\n"
-    ).format(
-        pw=PAGE_WIDTH, ph=PAGE_HEIGHT,
-        ww=ww, wh=wh, wx=wx, wy=wy,
-        bw=bw, bh=bh, bx=bx, by=by,
-        sw=sw, sh=sh, sx=sx, sy=sy,
+        f"q {sw} 0 0 {sh} {sx} {sy} cm /ImSeal Do Q\n"
     ).encode("latin-1")
 
     content_z = zlib.compress(content, 9)
     contents = writer.add(
-        (
-            f"<< /Length {len(content_z)} /Filter /FlateDecode >>\nstream\n"
-        ).encode("latin-1")
+        (f"<< /Length {len(content_z)} /Filter /FlateDecode >>\nstream\n").encode("latin-1")
         + content_z
         + b"\nendstream"
     )

@@ -20,3 +20,10 @@ env/
 output/testimonials/*.pdf
 !output/testimonials/.gitkeep
 .fontbuild/
+
+# Test / tooling caches (never committed)
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/

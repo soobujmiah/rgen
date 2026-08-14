@@ -1,7 +1,20 @@
-reportlab>=4.0.0
-pypdf>=3.0.0
-pillow>=9.0.0
+# ====================================================================
+# RGEN runtime dependencies - PINNED for reproducible document fidelity
+# ====================================================================
+# Why exact pins?  The engines are typography-precision tools: a silent
+# minor release of ReportLab or pypdf can shift text metrics by fractions
+# of a point and break the pixel-fidelity guarantees (this repo already
+# survived the ReportLab 4 -> 5 transition).  To upgrade deliberately:
+#
+#   1. pip install -U reportlab pypdf pillow pymupdf   (in a scratch venv)
+#   2. python -m unittest discover -s tests -v         (must stay green)
+#   3. eyeball the rendered samples, then bump the pins below.
+#
+# The CI workflows install exactly these versions, so what passes
+# locally is what passes on GitHub's runners.
+reportlab==5.0.0
+pypdf==6.16.0
+pillow==12.3.0
 
-# Optional: enables PNG/JPG export for every tool.
-# Without it the PDFs still generate perfectly; only image export is off.
-pymupdf>=1.24.0
+# Rasterises PDFs to PNG/JPG (image export for every tool).
+pymupdf==1.28.2

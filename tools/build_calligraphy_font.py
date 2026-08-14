@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """
 ====================================================================
  RGEN - Metric-Compatible Calligraphy Font Builder
@@ -48,6 +47,7 @@ Usage:
 ====================================================================
 """
 
+import contextlib
 import math
 import os
 import statistics
@@ -55,9 +55,9 @@ import sys
 import urllib.request
 
 try:
-    from fontTools.ttLib import TTFont
     from fontTools.pens.cu2quPen import Cu2QuPen
     from fontTools.pens.ttGlyphPen import TTGlyphPen
+    from fontTools.ttLib import TTFont
     from fontTools.ttLib.tables import _g_l_y_f, _l_o_c_a
 except ImportError:  # pragma: no cover
     sys.exit('fontTools is required:  pip install "fonttools[woff]" cu2qu')
@@ -67,10 +67,7 @@ FONTS_DIR = os.path.join(BASE_DIR, "assets", "fonts")
 APP_FONTS_DIR = os.path.join(BASE_DIR, "android_app", "assets", "fonts")
 WORK_DIR = os.path.join(BASE_DIR, ".fontbuild")
 
-CHORUS_URL = (
-    "https://mirrors.ctan.org/fonts/tex-gyre/opentype/"
-    "texgyrechorus-mediumitalic.otf"
-)
+CHORUS_URL = "https://mirrors.ctan.org/fonts/tex-gyre/opentype/texgyrechorus-mediumitalic.otf"
 
 # --------------------------------------------------------------------
 # Advance widths recovered from the reference document, in 1000-unit em
@@ -78,26 +75,90 @@ CHORUS_URL = (
 # of the two Lucida Calligraphy subsets embedded in the source PDF.
 # --------------------------------------------------------------------
 LUCIDA_REGULAR = {
-    "'": 229.004, "(": 352.539, ")": 352.539, ",": 283.203, ".": 283.203,
-    "/": 532.715, "2": 568.359, ":": 274.414, "B": 785.645, "C": 683.594,
-    "D": 972.168, "E": 735.352, "F": 766.113, "H": 1029.300, "I": 451.660,
-    "M": 1158.690, "N": 1029.790, "O": 783.203, "P": 765.137, "R": 876.953,
-    "S": 580.566, "T": 714.844, "V": 891.602, "a": 668.457, "b": 614.746,
-    "c": 546.387, "d": 667.969, "e": 541.504, "f": 408.691, "g": 614.258,
-    "h": 664.063, "i": 376.465, "k": 631.348, "l": 339.355, "m": 1023.930,
-    "n": 710.938, "o": 582.520, "p": 664.063, "r": 562.988, "s": 451.172,
-    "t": 455.566, "u": 697.266, "v": 704.590, "w": 944.824, "x": 709.961,
+    "'": 229.004,
+    "(": 352.539,
+    ")": 352.539,
+    ",": 283.203,
+    ".": 283.203,
+    "/": 532.715,
+    "2": 568.359,
+    ":": 274.414,
+    "B": 785.645,
+    "C": 683.594,
+    "D": 972.168,
+    "E": 735.352,
+    "F": 766.113,
+    "H": 1029.300,
+    "I": 451.660,
+    "M": 1158.690,
+    "N": 1029.790,
+    "O": 783.203,
+    "P": 765.137,
+    "R": 876.953,
+    "S": 580.566,
+    "T": 714.844,
+    "V": 891.602,
+    "a": 668.457,
+    "b": 614.746,
+    "c": 546.387,
+    "d": 667.969,
+    "e": 541.504,
+    "f": 408.691,
+    "g": 614.258,
+    "h": 664.063,
+    "i": 376.465,
+    "k": 631.348,
+    "l": 339.355,
+    "m": 1023.930,
+    "n": 710.938,
+    "o": 582.520,
+    "p": 664.063,
+    "r": 562.988,
+    "s": 451.172,
+    "t": 455.566,
+    "u": 697.266,
+    "v": 704.590,
+    "w": 944.824,
+    "x": 709.961,
     "y": 693.359,
 }
 
 LUCIDA_BOLD = {
-    ",": 283.203, "-": 313.477, "0": 664.063, "2": 568.359, "3": 535.645,
-    "5": 541.504, "9": 620.606, "A": 974.609, "B": 785.645, "C": 683.594,
-    "E": 735.352, "H": 1029.300, "K": 990.234, "M": 1158.690, "O": 783.203,
-    "R": 876.953, "S": 580.566, "T": 714.844, "Y": 818.359, "a": 668.457,
-    "c": 546.387, "d": 667.969, "e": 541.504, "f": 408.691, "g": 614.258,
-    "h": 664.063, "i": 376.465, "k": 631.348, "l": 339.355, "m": 1023.930,
-    "n": 710.938, "o": 582.520, "r": 562.988, "s": 451.172, "t": 455.566,
+    ",": 283.203,
+    "-": 313.477,
+    "0": 664.063,
+    "2": 568.359,
+    "3": 535.645,
+    "5": 541.504,
+    "9": 620.606,
+    "A": 974.609,
+    "B": 785.645,
+    "C": 683.594,
+    "E": 735.352,
+    "H": 1029.300,
+    "K": 990.234,
+    "M": 1158.690,
+    "O": 783.203,
+    "R": 876.953,
+    "S": 580.566,
+    "T": 714.844,
+    "Y": 818.359,
+    "a": 668.457,
+    "c": 546.387,
+    "d": 667.969,
+    "e": 541.504,
+    "f": 408.691,
+    "g": 614.258,
+    "h": 664.063,
+    "i": 376.465,
+    "k": 631.348,
+    "l": 339.355,
+    "m": 1023.930,
+    "n": 710.938,
+    "o": 582.520,
+    "r": 562.988,
+    "s": 451.172,
+    "t": 455.566,
     "y": 693.359,
 }
 
@@ -112,7 +173,7 @@ def download(url, dest):
     req = urllib.request.Request(url, headers={"User-Agent": "rgen-fontbuild"})
     with urllib.request.urlopen(req, timeout=90) as r, open(dest, "wb") as f:
         f.write(r.read())
-    print(f"[ok  ] {os.path.basename(dest)} ({os.path.getsize(dest)/1024:.0f} KB)")
+    print(f"[ok  ] {os.path.basename(dest)} ({os.path.getsize(dest) / 1024:.0f} KB)")
     return dest
 
 
@@ -132,10 +193,8 @@ def otf_to_ttf(src, dest):
 
     for name in order:
         pen = TTGlyphPen(glyph_set)
-        try:
+        with contextlib.suppress(Exception):
             glyph_set[name].draw(Cu2QuPen(pen, 1.0))
-        except Exception:
-            pass
         glyf[name] = pen.glyph()
 
     font["glyf"] = glyf
@@ -151,11 +210,20 @@ def otf_to_ttf(src, dest):
     maxp = font["maxp"]
     maxp.tableVersion = 0x00010000
     maxp.numGlyphs = len(order)
-    for attr in ("maxPoints", "maxContours", "maxCompositePoints",
-                 "maxCompositeContours", "maxTwilightPoints", "maxStorage",
-                 "maxFunctionDefs", "maxInstructionDefs", "maxStackElements",
-                 "maxSizeOfInstructions", "maxComponentElements",
-                 "maxComponentDepth"):
+    for attr in (
+        "maxPoints",
+        "maxContours",
+        "maxCompositePoints",
+        "maxCompositeContours",
+        "maxTwilightPoints",
+        "maxStorage",
+        "maxFunctionDefs",
+        "maxInstructionDefs",
+        "maxStackElements",
+        "maxSizeOfInstructions",
+        "maxComponentElements",
+        "maxComponentDepth",
+    ):
         setattr(maxp, attr, 0)
     maxp.maxZones = 2
 
@@ -200,8 +268,8 @@ def embolden(font, fraction):
             dy = y - cy
             dist = math.hypot(dx, dy) or 1.0
             coords[i] = (
-                int(round(x + dx / dist * strength * 0.62)),
-                int(round(y + dy / dist * strength * 0.30)),
+                round(x + dx / dist * strength * 0.62),
+                round(y + dy / dist * strength * 0.30),
             )
         glyph.coordinates = coords
 
@@ -209,14 +277,11 @@ def embolden(font, fraction):
 def rename(font, subfamily):
     full = f"{FAMILY_NAME} {subfamily}"
     postscript = f"RGENCalligraphy-{subfamily}"
-    values = {1: FAMILY_NAME, 2: subfamily, 4: full, 6: postscript,
-              16: FAMILY_NAME, 17: subfamily}
+    values = {1: FAMILY_NAME, 2: subfamily, 4: full, 6: postscript, 16: FAMILY_NAME, 17: subfamily}
     for record in font["name"].names:
         if record.nameID in values:
-            try:
+            with contextlib.suppress(Exception):
                 record.string = values[record.nameID]
-            except Exception:
-                pass
 
 
 def build(source_ttf, dest, widths, subfamily, bold_fraction=0.0):
@@ -240,7 +305,7 @@ def build(source_ttf, dest, widths, subfamily, bold_fraction=0.0):
 
     # Shrinking the em square WITHOUT touching coordinates scales every
     # glyph up by `scale`, so the letterforms fill the wider advances.
-    new_upem = int(round(upem / scale))
+    new_upem = round(upem / scale)
     font["head"].unitsPerEm = new_upem
 
     if bold_fraction:
@@ -250,7 +315,7 @@ def build(source_ttf, dest, widths, subfamily, bold_fraction=0.0):
     for char, target in widths.items():
         name = cmap.get(ord(char))
         if name:
-            hmtx[name] = (int(round(target * new_upem / 1000.0)), hmtx[name][1])
+            hmtx[name] = (round(target * new_upem / 1000.0), hmtx[name][1])
 
     if bold_fraction:
         font["OS/2"].usWeightClass = 700
@@ -271,8 +336,10 @@ def build(source_ttf, dest, widths, subfamily, bold_fraction=0.0):
             errors.append((hm[name][0] * 1000.0 / u - target) / target * 100.0)
     rms = (sum(e * e for e in errors) / len(errors)) ** 0.5
 
-    print(f"[ok  ] {os.path.basename(dest)}: em {upem} -> {new_upem} "
-          f"(glyphs x{scale:.4f}), advance-width RMS error {rms:.3f}%")
+    print(
+        f"[ok  ] {os.path.basename(dest)}: em {upem} -> {new_upem} "
+        f"(glyphs x{scale:.4f}), advance-width RMS error {rms:.3f}%"
+    )
     if rms > 1.0:
         raise SystemExit(f"width error too high for {dest}")
     return dest
@@ -285,16 +352,22 @@ def main():
     otf = download(CHORUS_URL, os.path.join(WORK_DIR, "chorus.otf"))
     ttf = otf_to_ttf(otf, os.path.join(WORK_DIR, "chorus.ttf"))
 
-    regular = build(ttf, os.path.join(FONTS_DIR, "RGENCalligraphy-Regular.ttf"),
-                    LUCIDA_REGULAR, "Regular")
-    bold = build(ttf, os.path.join(FONTS_DIR, "RGENCalligraphy-Bold.ttf"),
-                 LUCIDA_BOLD, "Bold", bold_fraction=0.038)
+    regular = build(
+        ttf, os.path.join(FONTS_DIR, "RGENCalligraphy-Regular.ttf"), LUCIDA_REGULAR, "Regular"
+    )
+    bold = build(
+        ttf,
+        os.path.join(FONTS_DIR, "RGENCalligraphy-Bold.ttf"),
+        LUCIDA_BOLD,
+        "Bold",
+        bold_fraction=0.038,
+    )
 
     if os.path.isdir(APP_FONTS_DIR):
         import shutil
+
         for path in (regular, bold):
-            shutil.copy2(path, os.path.join(APP_FONTS_DIR,
-                                            os.path.basename(path)))
+            shutil.copy2(path, os.path.join(APP_FONTS_DIR, os.path.basename(path)))
         print(f"[ok  ] mirrored both weights into {APP_FONTS_DIR}")
 
     print("\nDone. See assets/fonts/RGENCalligraphy-LICENSE.md for provenance.")

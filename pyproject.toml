@@ -1,0 +1,50 @@
+# ====================================================================
+# RGEN - project configuration (linting via ruff)
+# ====================================================================
+# Run locally:   ruff check .        (CI runs the same command)
+# Auto-fix safe issues:  ruff check --fix .
+#
+# Design notes
+# ------------
+# * The CLI targets Linux + Android Termux, where Python 3.9 may still
+#   be present, so syntax suggestions stay conservative (target 3.9).
+# * DTZ rules (tz-aware datetime) are disabled on purpose: the
+#   documents this tool produces are for a Bangladeshi institution and
+#   use local wall-clock dates by design.
+# * S110/S112 (broad except in retry loops) are kept per-line with
+#   `noqa` where they implement the documented graceful-fallback
+#   behaviour of device export / font fallback.
+# * android_app/ is a Dart project and is linted by `flutter analyze`.
+# ====================================================================
+
+[tool.ruff]
+line-length = 100
+target-version = "py39"
+extend-exclude = ["android_app"]
+
+[tool.ruff.lint]
+select = [
+    "E",     # pycodestyle errors
+    "F",     # pyflakes
+    "W",     # pycodestyle warnings
+    "B",     # flake8-bugbear
+    "SIM",   # flake8-simplify
+    "UP",    # pyupgrade
+    "RUF",   # ruff-specific
+    "C4",    # flake8-comprehensions
+    "I",     # isort
+    "ISC",   # implicit string concat
+    "EXE",   # shebang / exec-bit consistency
+]
+ignore = [
+    "DTZ",   # local-time datetimes are intentional (see above)
+    "RUF007",  # pairwise() needs py3.10; Termux may still be on 3.9
+    "E501",  # line length is governed by `ruff format`; banner art is
+             # intentionally long string literals the formatter keeps
+]
+
+[tool.ruff.lint.per-file-ignores]
+# The device-export loops and font-fallback probes intentionally try
+# many candidate paths/faces and swallow individual failures.
+"modules/*.py" = ["S110", "S112"]
+"batch_*.py" = ["S112"]
