@@ -10,3 +10,4 @@ output/routines/*.pdf
 env/
 output/testimonials/*.pdf
 !output/testimonials/.gitkeep
+.fontbuild/

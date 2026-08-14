@@ -12,6 +12,7 @@ on:
       - 'batch_testimonial.py'
       - 'tools/build_testimonial_template.py'
       - 'assets/**'
+      - 'tools/**'
       - 'main.py'
       - '.github/workflows/verify-testimonial.yml'
   pull_request:
@@ -36,7 +37,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          pip install pymupdf
+          pip install pymupdf fonttools
 
       - name: Verify template integrity
         run: |
@@ -52,16 +53,46 @@ jobs:
           print(f"[OK] template present and valid ({size/1024:.1f} KB)")
           PY
 
-      - name: Report active calligraphic font
+      - name: Verify calligraphic font resolution
         run: |
           python - <<'PY'
           from modules.testimonial_engine import calligraphy_source
           src = calligraphy_source()
           print(f"Calligraphic face in use: {src}")
           if src == "fallback":
-              print("::notice::Using the NotoSerif fallback. Drop the real "
-                    "Lucida Calligraphy TTFs into assets/fonts/ for a "
-                    "pixel-identical match to the reference document.")
+              raise SystemExit(
+                  "Neither Lucida nor the bundled RGEN Calligraphy resolved. "
+                  "Run: python3 tools/build_calligraphy_font.py"
+              )
+          if src.startswith("Lucida"):
+              print("::notice::Using genuine Lucida Calligraphy.")
+          else:
+              print("::notice::Using bundled metric-compatible RGEN Calligraphy.")
+          PY
+
+      - name: Assert bundled font metrics match the reference document
+        run: |
+          pip install fonttools
+          python - <<'PY'
+          from fontTools.ttLib import TTFont
+          from tools.build_calligraphy_font import LUCIDA_REGULAR, LUCIDA_BOLD
+
+          for path, widths, label in [
+              ("assets/fonts/RGENCalligraphy-Regular.ttf", LUCIDA_REGULAR, "Regular"),
+              ("assets/fonts/RGENCalligraphy-Bold.ttf", LUCIDA_BOLD, "Bold"),
+          ]:
+              font = TTFont(path)
+              upem = font["head"].unitsPerEm
+              cmap = font.getBestCmap()
+              hmtx = font["hmtx"]
+              errors = []
+              for char, target in widths.items():
+                  name = cmap.get(ord(char))
+                  assert name, f"{label}: missing glyph for {char!r}"
+                  errors.append((hmtx[name][0] * 1000.0 / upem - target) / target * 100.0)
+              rms = (sum(e * e for e in errors) / len(errors)) ** 0.5
+              print(f"[OK] {label}: advance-width RMS error vs Lucida = {rms:.3f}%")
+              assert rms < 1.0, f"{label} metrics drifted: {rms:.3f}%"
           PY
 
       - name: Render single testimonial

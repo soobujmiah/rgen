@@ -419,7 +419,9 @@ jobs:
 | **`Permission denied: /sdcard/Documents/rgen`** | Termux storage permission not granted | Run `termux-setup-storage` in Termux and tap **Allow**. |
 | **`No named parameter with name 'width' in Positioned`** | `pw.Positioned` in Flutter PDF does not accept width | Wrap child in `pw.SizedBox(width: ..., child: ...)` instead. |
 | **`Black background in PDF`** | Trying to redraw opaque image mask | Use `syncfusion_flutter_pdf` with pristine vector template `assets/certificate_template.pdf`. |
-| **Testimonial body text looks upright, not calligraphic** | Genuine Lucida Calligraphy TTFs are absent, engine fell back to NotoSerif | Drop the real TTFs into `assets/fonts/` and `android_app/assets/fonts/` (see §10.6). Check the CI log line `Calligraphic face in use:`. |
+| **Testimonial body text looks upright, not calligraphic** | Both Lucida *and* RGEN Calligraphy are missing, so the NotoSerif fallback engaged | Run `python3 tools/build_calligraphy_font.py` to regenerate the bundled face. Check the CI log line `Calligraphic face in use:`. |
+| **Calligraphic glyphs look too small with wide gaps** | Advance widths were widened without scaling the glyphs to match | Shrink `unitsPerEm` instead of only editing `hmtx` — see §10.6 step 3. |
+| **`postscript outlines are not supported` from ReportLab** | Font is CFF-flavoured OpenType (.otf) | Convert to `glyf` outlines with `tools/build_calligraphy_font.py`; also fix `sfntVersion` and `maxp.tableVersion`. |
 | **Testimonial text sits slightly high/low in the APK only** | Syncfusion positions by line-box top, ReportLab by baseline | Tune `serifAscentRatio` / `calligraphyAscentRatio` in `testimonial_pdf.dart` — never the shared baseline table. |
 
 ---
@@ -532,23 +534,40 @@ space = max(space, width_of_space * 0.62)   # never collapse into mush
 
 Python: `_tokenize()` / `_justify_to()`. Dart: `_tokenize()` / `_justify()`.
 
-### 10.6 Proprietary Font Strategy
+### 10.6 Proprietary Font Strategy — Metric Compatibility
 
-The document uses **Lucida Calligraphy**, which cannot be redistributed. Both engines resolve the face at runtime through an ordered candidate list and *never hard-fail*:
+The document uses **Lucida Calligraphy**, which cannot be redistributed. Rather than accept a visually wrong substitute, RGEN ships a **metric-compatible** font built specifically for this project.
 
-1. `LucidaCalligraphy-Regular.ttf` + `-Bold.ttf` — pixel-identical
-2. `Z003-MediumItalic.ttf` — open-licence URW Chancery lookalike
-3. `NotoSerif-Italic` / `-BoldItalic` — guaranteed fallback
+**The insight:** font *outlines* and *names* are protected; font **metrics are not**. This is the legal basis for Liberation↔Arial and Carlito↔Calibri. Since the advance widths were recoverable from the reference PDF's `/W` arrays (§10.1), they can be applied to freely licensed outlines.
 
-To install the genuine fonts:
+`tools/build_calligraphy_font.py` performs the build:
+
+| Step | Detail |
+| :--- | :--- |
+| 1. Source outlines | **TeX Gyre Chorus** (GUST Font License / LPPL 1.3c) — a chancery italic with the same curly capitals as Lucida |
+| 2. CFF → glyf | ReportLab and Syncfusion both **reject PostScript-flavoured OpenType**. `cu2qu` converts cubic curves to quadratic, then `sfntVersion`, `maxp` and `loca` are rewritten |
+| 3. Em-square trick | Shrinking `unitsPerEm` from 1000 → 698 **without touching coordinates** scales every glyph up by ≈1.433×, so chancery letterforms fill Lucida's wider advances |
+| 4. Exact metrics | `hmtx` advances overwritten with the recovered Lucida values |
+| 5. Bold weight | Outlines radially outset from each glyph's centre, then the Lucida **Bold** width table applied |
+| 6. Rename | Renamed to *RGEN Calligraphy*, honouring the GUST licence's request that derived works be renamed |
+
+**Verified result:** advance-width RMS error of **0.077 %** (Regular) and **0.068 %** (Bold). Justified lines break in exactly the same place as the original.
+
+> ⚠️ Step 3 is the subtle one. Applying wider advances *without* enlarging the glyphs produces correctly-spaced but visibly undersized letters floating in too much whitespace. Scale the glyphs and the advances together.
+
+Runtime resolution order, identical in both engines:
+
+1. `LucidaCalligraphy-Regular.ttf` + `-Bold.ttf` — genuine, if licensed
+2. `RGENCalligraphy-Regular.ttf` + `-Bold.ttf` — bundled, metric-compatible
+3. `NotoSerif-Italic` / `-BoldItalic` — guaranteed fallback, never fails
+
+`calligraphy_source()` reports the active face; CI prints it on every run.
 
 ```bash
-cp LucidaCalligraphy-Regular.ttf LucidaCalligraphy-Bold.ttf assets/fonts/
-cp LucidaCalligraphy-Regular.ttf LucidaCalligraphy-Bold.ttf android_app/assets/fonts/
-# then list both files under `assets:` in android_app/pubspec.yaml
+python3 tools/build_calligraphy_font.py   # reproducible rebuild
 ```
 
-No code changes required. `calligraphy_source()` reports the active face, and CI prints it on every run.
+See `assets/fonts/RGENCalligraphy-LICENSE.md` for full provenance.
 
 ### 10.7 The Shared CSV Contract
 

@@ -116,12 +116,20 @@ class TestimonialPdfService {
   static const String contactEmail = 'rabeyaeducation@gmail.com';
   static const String contactMobile = ', Mobile: 01400698135, 01747812303';
 
-  /// Candidate calligraphic faces, best first. The genuine Lucida
-  /// Calligraphy TTFs are proprietary and therefore not committed; if
-  /// they are dropped into `assets/fonts/` they win automatically.
+  /// Candidate calligraphic faces, best first.
+  ///
+  /// 1. The genuine Microsoft faces, if the operator has licensed them
+  ///    and added them to `pubspec.yaml`. Proprietary, so never committed.
+  /// 2. RGEN Calligraphy - bundled and redistributable. Chancery outlines
+  ///    from TeX Gyre Chorus (GUST Font License) carrying the advance
+  ///    widths recovered from the reference document, so justified lines
+  ///    break exactly where the original did (width RMS error < 0.1%).
+  ///    See assets/fonts/RGENCalligraphy-LICENSE.md.
+  /// 3. NotoSerif italics - last-resort guarantee that rendering never
+  ///    fails, at the cost of the calligraphic look.
   static const List<List<String>> calligraphyCandidates = [
     ['assets/fonts/LucidaCalligraphy-Regular.ttf', 'assets/fonts/LucidaCalligraphy-Bold.ttf'],
-    ['assets/fonts/Z003-MediumItalic.ttf', 'assets/fonts/Z003-MediumItalic.ttf'],
+    ['assets/fonts/RGENCalligraphy-Regular.ttf', 'assets/fonts/RGENCalligraphy-Bold.ttf'],
     ['assets/fonts/NotoSerif-Italic.ttf', 'assets/fonts/NotoSerif-BoldItalic.ttf'],
   ];
 

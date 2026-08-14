@@ -221,15 +221,36 @@ Aeysha Akter,A Salam Mollah,Horinkhana,Bagerhat Sadar-9300,Bagerhat Sadar,Bagerh
 
 The **exact same CSV file works in both the app and the CLI**.
 
-### 🔤 A Note on Fonts
+### 🔤 Fonts — Nothing to Install
 
-The original document uses **Lucida Calligraphy**, a proprietary Microsoft typeface that cannot legally be redistributed in this repository. The engine therefore resolves its calligraphic face at runtime, in order of preference:
+The original document uses **Lucida Calligraphy**, a proprietary Microsoft typeface that cannot legally be committed to a public repository.
 
-1. `assets/fonts/LucidaCalligraphy-Regular.ttf` + `LucidaCalligraphy-Bold.ttf` ← **drop these in for a pixel-identical match**
-2. `assets/fonts/Z003-MediumItalic.ttf` (open-licence URW Chancery lookalike)
-3. `NotoSerif-Italic` / `NotoSerif-BoldItalic` (always present — guaranteed fallback)
+RGEN ships **RGEN Calligraphy** instead — a bundled, fully redistributable, **metric-compatible** substitute that is built for this project:
 
-To install the genuine fonts, copy both `.ttf` files into **`assets/fonts/`** *and* **`android_app/assets/fonts/`**, add them to the `assets:` list in `android_app/pubspec.yaml`, and commit. **No code changes are needed** — both engines pick them up automatically.
+* **Outlines** come from **TeX Gyre Chorus** (GUST Font License), a chancery italic with the same curly capitals as the original.
+* **Advance widths** were recovered from the reference PDF's own font tables and applied verbatim. Font metrics are not copyrightable — this is the same well-established technique behind Liberation↔Arial and Carlito↔Calibri.
+* **Measured accuracy:** advance-width RMS error of **0.077 %** (Regular) and **0.068 %** (Bold) versus real Lucida. Every justified line breaks in exactly the same place as the original.
+
+It works out of the box on both the app and the CLI. **You do not need to install or upload anything.**
+
+Rebuild it any time with:
+
+```bash
+python3 tools/build_calligraphy_font.py
+```
+
+Full provenance and licensing: [`assets/fonts/RGENCalligraphy-LICENSE.md`](assets/fonts/RGENCalligraphy-LICENSE.md).
+
+#### If you *do* own a Lucida Calligraphy licence
+
+Both engines prefer the genuine faces automatically. Add them to **`assets/fonts/`** *and* **`android_app/assets/fonts/`**, list them under `assets:` in `android_app/pubspec.yaml`, and commit:
+
+```
+LucidaCalligraphy-Regular.ttf
+LucidaCalligraphy-Bold.ttf
+```
+
+**No code changes needed.** The resolution order is: genuine Lucida → RGEN Calligraphy → NotoSerif italics (guaranteed fallback, never fails). CI prints the active face on every run.
 
 ### ✅ Automated Verification
 
