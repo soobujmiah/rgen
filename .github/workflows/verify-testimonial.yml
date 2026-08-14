@@ -287,13 +287,20 @@ jobs:
                   produced.append((path, size_kb))
 
           # Verify the bytes really are the format they claim to be.
+          # Magic numbers are built from explicit byte values rather than
+          # escape sequences, which do not survive the YAML/heredoc trip.
+          PNG_MAGIC = bytes([0x89, 0x50, 0x4E, 0x47])
+          JPEG_MAGIC = bytes([0xFF, 0xD8])
+
           for path, _ in produced:
               with open(path, "rb") as handle:
                   head = handle.read(4)
               if path.endswith(".png"):
-                  assert head == b"\\x89PNG", f"{path} is not a real PNG"
+                  assert head == PNG_MAGIC, \
+                      f"{path} is not a real PNG (starts {head!r})"
               else:
-                  assert head[:2] == b"\\xff\\xd8", f"{path} is not a real JPEG"
+                  assert head[:2] == JPEG_MAGIC, \
+                      f"{path} is not a real JPEG (starts {head!r})"
 
           for path, size_kb in produced:
               print(f"[OK] {os.path.basename(path)} ({size_kb:.1f} KB)")
