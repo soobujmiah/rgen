@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """
 ====================================================================
  RGEN - Bulk Testimonial Generator (CSV Batch Mode)
@@ -23,18 +22,18 @@ Usage:
 ====================================================================
 """
 
-import os
 import csv
+import os
 import sys
 
 from modules import raster
 from modules.testimonial_engine import (
-    generate_testimonial,
-    export_to_device_storage,
-    safe_filename,
+    BASE_DIR,
     CSV_COLUMNS,
     DEFAULTS,
-    BASE_DIR,
+    export_to_device_storage,
+    generate_testimonial,
+    safe_filename,
 )
 
 SAMPLE_CSV_PATH = os.path.join(BASE_DIR, "bulk_testimonials_example.csv")
@@ -46,22 +45,49 @@ def create_sample_csv():
     """Write a populated example CSV and a blank header-only template."""
     rows = [
         [
-            "Aeysha Akter", "A Salam Mollah", "Horinkhana", "Bagerhat Sadar-9300",
-            "Bagerhat Sadar", "Bagerhat", "OCTOBER-2025", "02/04/2026",
-            "13192", "25901765", "2023-2024",
-            "RCPI/BNC/PROSA-77/2014/663", "Two (02) years",
+            "Aeysha Akter",
+            "A Salam Mollah",
+            "Horinkhana",
+            "Bagerhat Sadar-9300",
+            "Bagerhat Sadar",
+            "Bagerhat",
+            "OCTOBER-2025",
+            "02/04/2026",
+            "13192",
+            "25901765",
+            "2023-2024",
+            "RCPI/BNC/PROSA-77/2014/663",
+            "Two (02) years",
         ],
         [
-            "Md. Rakibul Hasan", "Abdul Karim", "Kolatia", "Savar-1340",
-            "Savar", "Dhaka", "OCTOBER-2025", "02/04/2026",
-            "13193", "25901766", "2023-2024",
-            "RCPI/BNC/PROSA-77/2014/664", "Two (02) years",
+            "Md. Rakibul Hasan",
+            "Abdul Karim",
+            "Kolatia",
+            "Savar-1340",
+            "Savar",
+            "Dhaka",
+            "OCTOBER-2025",
+            "02/04/2026",
+            "13193",
+            "25901766",
+            "2023-2024",
+            "RCPI/BNC/PROSA-77/2014/664",
+            "Two (02) years",
         ],
         [
-            "Farzana Yasmin", "Nurul Islam", "Ashulia", "Ashulia-1341",
-            "Ashulia", "Dhaka", "OCTOBER-2025", "02/04/2026",
-            "13194", "25901767", "2023-2024",
-            "RCPI/BNC/PROSA-77/2014/665", "Two (02) years",
+            "Farzana Yasmin",
+            "Nurul Islam",
+            "Ashulia",
+            "Ashulia-1341",
+            "Ashulia",
+            "Dhaka",
+            "OCTOBER-2025",
+            "02/04/2026",
+            "13194",
+            "25901767",
+            "2023-2024",
+            "RCPI/BNC/PROSA-77/2014/665",
+            "Two (02) years",
         ],
     ]
 
@@ -104,7 +130,7 @@ def run_batch_mode(csv_path=None, image_format=None, dpi=None):
     os.makedirs(OUTPUT_DIR, exist_ok=True)
 
     print(f"\n[*] Reading CSV file: {csv_path}")
-    with open(csv_path, "r", encoding="utf-8-sig") as f:
+    with open(csv_path, encoding="utf-8-sig") as f:
         reader = csv.DictReader(f)
         rows = list(reader)
 
@@ -115,7 +141,7 @@ def run_batch_mode(csv_path=None, image_format=None, dpi=None):
 
     unknown = set()
     for row in rows:
-        for key in row.keys():
+        for key in row:
             if key and key.strip() not in DEFAULTS:
                 unknown.add(key.strip())
     if unknown:
@@ -138,10 +164,19 @@ def run_batch_mode(csv_path=None, image_format=None, dpi=None):
     last_exported_dir = None
 
     for idx, row in enumerate(rows, start=1):
-        clean = {k.strip(): (v or "").strip()
-                 for k, v in row.items() if k and k.strip() in DEFAULTS}
+        clean = {
+            k.strip(): (v or "").strip() for k, v in row.items() if k and k.strip() in DEFAULTS
+        }
         name = clean.get("name") or f"Student_{idx}"
         roll = clean.get("roll", "")
+
+        # Without a name the document renders with a blank name line -
+        # report the row instead of generating a useless testimonial.
+        # (Every other field has a sensible engine default.)
+        if not clean.get("name"):
+            print(f"  [{idx}/{total}] [X]  Skipped (row {idx}) - missing required field: name")
+            fail_count += 1
+            continue
 
         # Auto-number the SL field when the CSV leaves it blank, so a
         # batch comes out as SL-0001, SL-0002, ... An explicit value in
@@ -166,12 +201,11 @@ def run_batch_mode(csv_path=None, image_format=None, dpi=None):
                 # A raster failure must never fail the row - the PDF,
                 # which is the document of record, is already written.
                 try:
-                    images = raster.pdf_to_images(
-                        output_file, fmt=image_format, dpi=dpi
-                    )
+                    images = raster.pdf_to_images(output_file, fmt=image_format, dpi=dpi)
                     for image in images:
                         export_to_device_storage(
-                            image, subfolder="testimonials",
+                            image,
+                            subfolder="testimonials",
                             custom_filename=os.path.basename(image),
                         )
                     image_count += len(images)

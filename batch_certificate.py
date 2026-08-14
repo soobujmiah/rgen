@@ -1,70 +1,119 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """
 Batch Certificate Generator from CSV (Pure English)
 Generates bulk certificates and auto-exports to phone storage.
 """
 
-import os
 import csv
+import os
 import sys
+
 from modules import raster
-from modules.certificate_engine import (
-    generate_certificate,
-    export_to_device_storage,
-    BASE_DIR
-)
+from modules.certificate_engine import BASE_DIR, export_to_device_storage, generate_certificate
 
 SAMPLE_CSV_PATH = os.path.join(BASE_DIR, "bulk_students_example.csv")
 EMPTY_CSV_PATH = os.path.join(BASE_DIR, "empty_template.csv")
+OUTPUT_DIR = os.path.join(BASE_DIR, "output", "certificates")
+
+# A row missing any of these would render a blank certificate, so it is
+# reported as a failure instead of generating a useless document.
+REQUIRED_FIELDS = ("student_name", "father_name", "mother_name", "reg_no", "roll_no")
+
 
 def create_sample_csv():
     """Creates sample CSV files."""
     headers = [
-        "sl_no", "student_name", "father_name", "mother_name",
-        "reg_no", "roll_no", "session", "institute_name",
-        "course_name", "held_date", "period_text", "placement",
-        "from_date", "to_date", "total_months", "date", "rating"
+        "sl_no",
+        "student_name",
+        "father_name",
+        "mother_name",
+        "reg_no",
+        "roll_no",
+        "session",
+        "institute_name",
+        "course_name",
+        "held_date",
+        "period_text",
+        "placement",
+        "from_date",
+        "to_date",
+        "total_months",
+        "date",
+        "rating",
     ]
-    
+
     rows = [
         [
-            "2024/001", "Md. Chaleh Ahammad", "Rejaul Karim", "Chaleha Begum",
-            "9292", "23900416", "2021-22",
+            "2024/001",
+            "Md. Chaleh Ahammad",
+            "Rejaul Karim",
+            "Chaleha Begum",
+            "9292",
+            "23900416",
+            "2021-22",
             "Rabeya Community Paramedic Institute, Savar, Dhaka, Bangladesh",
-            "Community Paramedic Training Course", "NOVEMBER-2023",
-            "03 (Three) Months.", "Emergency, Indoor & Outdoor",
-            "03-11-2025", "02-02-2026", "03 (Three)", "12-08-2026", "Excellent"
+            "Community Paramedic Training Course",
+            "NOVEMBER-2023",
+            "03 (Three) Months.",
+            "Emergency, Indoor & Outdoor",
+            "03-11-2025",
+            "02-02-2026",
+            "03 (Three)",
+            "12-08-2026",
+            "Excellent",
         ],
         [
-            "2024/002", "Fatima Tuz Zohra", "Abul Kalam Azad", "Nasima Begum",
-            "8841", "23900550", "2021-22",
+            "2024/002",
+            "Fatima Tuz Zohra",
+            "Abul Kalam Azad",
+            "Nasima Begum",
+            "8841",
+            "23900550",
+            "2021-22",
             "Dhaka Community Paramedic Institute, Mirpur, Dhaka",
-            "Community Paramedic Training Course", "NOVEMBER-2023",
-            "03 (Three) Months.", "Emergency, Indoor & Outdoor",
-            "03-11-2025", "02-02-2026", "03 (Three)", "12-08-2026", "Very Good"
+            "Community Paramedic Training Course",
+            "NOVEMBER-2023",
+            "03 (Three) Months.",
+            "Emergency, Indoor & Outdoor",
+            "03-11-2025",
+            "02-02-2026",
+            "03 (Three)",
+            "12-08-2026",
+            "Very Good",
         ],
         [
-            "2024/003", "Tanvir Hasan", "Mohammad Ali", "Ruma Akhter",
-            "9315", "23900612", "2021-22",
+            "2024/003",
+            "Tanvir Hasan",
+            "Mohammad Ali",
+            "Ruma Akhter",
+            "9315",
+            "23900612",
+            "2021-22",
             "Rabeya Community Paramedic Institute, Savar, Dhaka, Bangladesh",
-            "Community Paramedic Training Course", "NOVEMBER-2023",
-            "03 (Three) Months.", "Emergency, Indoor & Outdoor",
-            "03-11-2025", "02-02-2026", "03 (Three)", "12-08-2026", "Good"
-        ]
+            "Community Paramedic Training Course",
+            "NOVEMBER-2023",
+            "03 (Three) Months.",
+            "Emergency, Indoor & Outdoor",
+            "03-11-2025",
+            "02-02-2026",
+            "03 (Three)",
+            "12-08-2026",
+            "Good",
+        ],
     ]
-    
+
     with open(SAMPLE_CSV_PATH, "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
         writer.writerow(headers)
         writer.writerows(rows)
-        
+
     with open(EMPTY_CSV_PATH, "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
         writer.writerow(headers)
-        
+
     print(f"\n[✓] Sample CSV created: {SAMPLE_CSV_PATH}")
     print(f"[✓] Blank CSV template created: {EMPTY_CSV_PATH}")
+
 
 def run_batch_mode(csv_path=None, image_format=None, dpi=None):
     """
@@ -77,27 +126,27 @@ def run_batch_mode(csv_path=None, image_format=None, dpi=None):
         default_csv = os.path.join(BASE_DIR, "bulk_students_example.csv")
         if not os.path.exists(default_csv):
             create_sample_csv()
-                
+
         user_path = input(f"\nEnter path to CSV file [{default_csv}]: ").strip()
         csv_path = user_path if user_path else default_csv
-        
+
     if not os.path.exists(csv_path):
         print(f"\n[X] Error: CSV file not found at: {csv_path}")
         return
-        
-    output_dir = os.path.join(BASE_DIR, "output", "certificates")
+
+    output_dir = OUTPUT_DIR
     os.makedirs(output_dir, exist_ok=True)
-    
+
     print(f"\n[*] Reading CSV file: {csv_path}")
-    with open(csv_path, "r", encoding="utf-8") as f:
+    with open(csv_path, encoding="utf-8") as f:
         reader = csv.DictReader(f)
         rows = list(reader)
-        
+
     total = len(rows)
     if total == 0:
         print("[!] Warning: No data found in the CSV file.")
         return
-        
+
     if image_format and not raster.is_available():
         print(f"[!] {raster.unavailable_message()}")
         print("[!] Continuing with PDF output only.\n")
@@ -108,23 +157,41 @@ def run_batch_mode(csv_path=None, image_format=None, dpi=None):
         print(f"[*] Image export enabled: {image_format.upper()} @ {dpi} DPI")
 
     print(f"[*] Found {total} student records. Starting batch rendering...\n")
-    
+
     success_count = 0
     fail_count = 0
     exported_count = 0
     image_count = 0
     last_exported_dir = None
-    
+
     for idx, row in enumerate(rows, start=1):
         name = row.get("student_name", f"Student_{idx}").strip()
-        clean_name = "".join(c for c in name if c.isalnum() or c in (' ', '_', '-')).strip().replace(' ', '_')
+        missing = [field for field in REQUIRED_FIELDS if not (row.get(field) or "").strip()]
+        if missing:
+            print(
+                f"  [{idx}/{total}] [X] Skipped ({name or 'unknown'}) - "
+                f"missing required field(s): {', '.join(missing)}"
+            )
+            fail_count += 1
+            continue
+        clean_name = (
+            "".join(c for c in name if c.isalnum() or c in (" ", "_", "-"))
+            .strip()
+            .replace(" ", "_")
+        )
         roll = row.get("roll_no", "").strip()
-        filename = f"{idx:03d}_{clean_name}_{roll}_Certificate.pdf" if roll else f"{idx:03d}_{clean_name}_Certificate.pdf"
+        filename = (
+            f"{idx:03d}_{clean_name}_{roll}_Certificate.pdf"
+            if roll
+            else f"{idx:03d}_{clean_name}_Certificate.pdf"
+        )
         output_file = os.path.join(output_dir, filename)
-        
+
         try:
             generate_certificate(row, output_file)
-            exported = export_to_device_storage(output_file, subfolder="certificates", custom_filename=filename)
+            exported = export_to_device_storage(
+                output_file, subfolder="certificates", custom_filename=filename
+            )
             if exported:
                 exported_count += 1
                 last_exported_dir = os.path.dirname(exported)
@@ -134,12 +201,11 @@ def run_batch_mode(csv_path=None, image_format=None, dpi=None):
                 # Never let a raster failure fail the row; the PDF is
                 # already safely written and is the document of record.
                 try:
-                    images = raster.pdf_to_images(
-                        output_file, fmt=image_format, dpi=dpi
-                    )
+                    images = raster.pdf_to_images(output_file, fmt=image_format, dpi=dpi)
                     for image in images:
                         export_to_device_storage(
-                            image, subfolder="certificates",
+                            image,
+                            subfolder="certificates",
                             custom_filename=os.path.basename(image),
                         )
                     image_count += len(images)
@@ -152,18 +218,19 @@ def run_batch_mode(csv_path=None, image_format=None, dpi=None):
         except Exception as e:
             print(f"  [{idx}/{total}] [X] Failed ({name}): {e}")
             fail_count += 1
-            
-    print(f"\n══════════════════════════════════════════════════")
+
+    print("\n══════════════════════════════════════════════════")
     print(f" Total Processed: {success_count}/{total} Successful | {fail_count} Failed")
     if image_format:
         print(f" Images Written : {image_count} x {image_format.upper()} @ {dpi} DPI")
     print(f" Local Output   : {output_dir}")
     if last_exported_dir:
         print(f" Phone Storage  : {last_exported_dir}")
-        print(f" (View in File Manager -> Documents -> shc -> certificates)")
+        print(" (View in File Manager -> Documents -> rgen -> certificates)")
     elif os.path.exists("/data/data/com.termux"):
-        print(f" Tip: Run 'termux-setup-storage' to auto-save to /sdcard/Documents/shc")
-    print(f"══════════════════════════════════════════════════\n")
+        print(" Tip: Run 'termux-setup-storage' to auto-save to /sdcard/Documents/rgen")
+    print("══════════════════════════════════════════════════\n")
+
 
 def _parse_args(argv):
     """

@@ -65,15 +65,20 @@ $PY_CMD -m pip install --upgrade pip --quiet || true
 $PY_CMD -m pip install -r requirements.txt
 
 # 4. Set Execution Permissions
-chmod +x main.py setup.sh run.sh batch_certificate.py 2>/dev/null || true
+chmod +x main.py setup.sh run.sh batch_certificate.py batch_testimonial.py 2>/dev/null || true
 
 # 5. Prepare Output Directories
 mkdir -p output/certificates
 mkdir -p output/routines
+mkdir -p output/testimonials
 
 # 6. Verify Installation
-echo -e "${CYAN}[*] Running self-test generation for both Certificate & Routine...${NC}"
-$PY_CMD -c "
+if [ -d "tests" ]; then
+    echo -e "${CYAN}[*] Running the test suite (certificate, routine, testimonial, batch, raster)...${NC}"
+    $PY_CMD -m unittest discover -s tests -q
+else
+    echo -e "${CYAN}[*] Running self-test generation for both Certificate & Routine...${NC}"
+    $PY_CMD -c "
 from modules.certificate_engine import generate_certificate
 from modules.routine_engine import generate_routine
 
@@ -100,6 +105,7 @@ generate_certificate(test_cert, 'output/certificates/setup_test_cert.pdf')
 generate_routine('12/08/2026', 'output/routines/setup_test_routine.pdf')
 print('Verification successful!')
 "
+fi
 
 echo -e "\n${GREEN}${BOLD}═══════════════════════════════════════════════════════════════════"
 echo -e " [✓] RGEN Setup completed successfully!"

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 ====================================================================
  RGEN - Shared PDF -> PNG/JPG Rasteriser
@@ -28,8 +27,7 @@ DEFAULT_DPI = 200
 SUPPORTED_FORMATS = ("png", "jpg", "jpeg")
 
 _IMPORT_HINT = (
-    "Image export needs PyMuPDF, which is not installed.\n"
-    "Install it with:  pip install pymupdf"
+    "Image export needs PyMuPDF, which is not installed.\nInstall it with:  pip install pymupdf"
 )
 
 
@@ -37,10 +35,12 @@ def is_available():
     """True when the optional rasteriser backend can be imported."""
     try:
         import pymupdf  # noqa: F401
+
         return True
     except ImportError:
         try:
             import fitz  # noqa: F401
+
             return True
         except ImportError:
             return False
@@ -49,18 +49,19 @@ def is_available():
 def _load_backend():
     try:
         import pymupdf
+
         return pymupdf
     except ImportError:
         pass
     try:
         import fitz
+
         return fitz
     except ImportError:
-        raise RuntimeError(_IMPORT_HINT)
+        raise RuntimeError(_IMPORT_HINT) from None
 
 
-def pdf_to_images(pdf_path, out_dir=None, fmt="png", dpi=DEFAULT_DPI,
-                  basename=None, quality=92):
+def pdf_to_images(pdf_path, out_dir=None, fmt="png", dpi=DEFAULT_DPI, basename=None, quality=92):
     """
     Rasterise every page of `pdf_path` to PNG or JPG.
 
@@ -88,9 +89,7 @@ def pdf_to_images(pdf_path, out_dir=None, fmt="png", dpi=DEFAULT_DPI,
     if fmt == "jpeg":
         fmt = "jpg"
     if fmt not in SUPPORTED_FORMATS:
-        raise ValueError(
-            f"Unsupported image format {fmt!r}; choose from {SUPPORTED_FORMATS}"
-        )
+        raise ValueError(f"Unsupported image format {fmt!r}; choose from {SUPPORTED_FORMATS}")
 
     if not os.path.exists(pdf_path):
         raise FileNotFoundError(f"PDF not found: {pdf_path}")
@@ -121,11 +120,40 @@ def pdf_to_images(pdf_path, out_dir=None, fmt="png", dpi=DEFAULT_DPI,
             else:
                 pixmap.save(target)
 
+            _assert_magic(target, fmt)
             written.append(os.path.abspath(target))
     finally:
         doc.close()
 
     return written
+
+
+def _assert_magic(path, fmt):
+    """
+    Fail fast when a render collapses to a blank/truncated file: a
+    real PNG must start with the PNG signature and a real JPEG with
+    the SOI marker.  Guards against a silently corrupted image being
+    handed to the user (e.g. shared over WhatsApp).
+    """
+    expected = _MAGIC.get(fmt)
+    if not expected:
+        return
+
+    with open(path, "rb") as handle:
+        head = handle.read(len(expected))
+
+    if head != expected:
+        raise RuntimeError(
+            f"{path} is not a valid {fmt.upper()} file (header {head!r}) - export aborted"
+        )
+
+
+# Magic numbers as explicit byte values (never escape sequences, which
+# do not survive the YAML/heredoc trip in CI).
+_MAGIC = {
+    "png": bytes([0x89, 0x50, 0x4E, 0x47]),
+    "jpg": bytes([0xFF, 0xD8]),
+}
 
 
 def export_alongside(pdf_path, fmt="png", dpi=DEFAULT_DPI, quality=92):

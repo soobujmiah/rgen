@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """
 ====================================================================
  RGEN - Testimonial Generation Engine
@@ -41,14 +40,17 @@ Public API
 ====================================================================
 """
 
+import contextlib
 import os
 import shutil
+import warnings
 
-import pypdf
-from reportlab.pdfgen import canvas
+from reportlab.lib.colors import Color
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.lib.colors import Color
+from reportlab.pdfgen import canvas
+
+from .pdf_compose import merge_overlay_onto, validate_template
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASSETS_DIR = os.path.join(BASE_DIR, "assets")
@@ -61,10 +63,10 @@ PAGE_HEIGHT = 595.0
 # --------------------------------------------------------------------
 # Colour palette (sampled from the reference document)
 # --------------------------------------------------------------------
-CYAN_HEADER = Color(0.0078, 0.6471, 0.8902)   # institute name / "Testimonial"
-INK = Color(0.2118, 0.2118, 0.2392)           # body charcoal
-BLACK = Color(0.0, 0.0, 0.0)                  # meta block (right column)
-LINK_BLUE = Color(0.0, 0.0, 1.0)              # email hyperlink
+CYAN_HEADER = Color(0.0078, 0.6471, 0.8902)  # institute name / "Testimonial"
+INK = Color(0.2118, 0.2118, 0.2392)  # body charcoal
+BLACK = Color(0.0, 0.0, 0.0)  # meta block (right column)
+LINK_BLUE = Color(0.0, 0.0, 1.0)  # email hyperlink
 
 # --------------------------------------------------------------------
 # Font registration
@@ -143,6 +145,13 @@ def register_fonts():
             break
     else:
         # Nothing calligraphic present - degrade gracefully to serif italic.
+        warnings.warn(
+            "No calligraphic typeface (Lucida or RGEN Calligraphy) is "
+            "available; the testimonial body renders in a serif fallback "
+            "and will not match the reference document.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
         if not _try_register(FONT_CALLIGRAPHY, "NotoSerif-Italic.ttf"):
             _try_register(FONT_CALLIGRAPHY, "NotoSerif-Regular.ttf")
         if not _try_register(FONT_CALLIGRAPHY_BOLD, "NotoSerif-BoldItalic.ttf"):
@@ -167,23 +176,23 @@ def _y(top_down_baseline):
 
 
 LEFT_MARGIN = 49.50
-RIGHT_EDGE = 794.05            # measured flush-right limit of the body block
-BODY_LEADING = 18.80           # measured line pitch of the body paragraph
+RIGHT_EDGE = 794.05  # measured flush-right limit of the body block
+BODY_LEADING = 18.80  # measured line pitch of the body paragraph
 
-Y_INSTITUTE = 72.60            # "RABEYA COMMUNITY PARAMEDIC INSTITUTE"
-Y_TAGLINE = 95.60              # "Community Medical & Education Institute"
-Y_TITLE = 191.35               # "Testimonial"
-Y_CERTIFY = 210.85             # "This is to certify that"
-Y_NAME = 244.10                # student name
-Y_ADDRESS = 274.20             # S/D of ... Dist ... , is a
+Y_INSTITUTE = 72.60  # "RABEYA COMMUNITY PARAMEDIC INSTITUTE"
+Y_TAGLINE = 95.60  # "Community Medical & Education Institute"
+Y_TITLE = 191.35  # "Testimonial"
+Y_CERTIFY = 210.85  # "This is to certify that"
+Y_NAME = 244.10  # student name
+Y_ADDRESS = 274.20  # S/D of ... Dist ... , is a
 # Body baselines are no longer fixed: _draw_paragraph reflows from
 # Y_ADDRESS downwards using BODY_LEADING, so the block grows or shrinks
 # with the real content instead of assuming five lines.
-Y_PRINCIPAL = 479.25           # "Principal"
-Y_CONTACT = 521.45             # email + mobile footer
-Y_SL = 169.20                  # SL no (left, above Ref#)
-Y_REF = 188.00                 # Ref# (left, above body)
-SL_X = 57.60                   # measured from the reference document
+Y_PRINCIPAL = 479.25  # "Principal"
+Y_CONTACT = 521.45  # email + mobile footer
+Y_SL = 169.20  # SL no (left, above Ref#)
+Y_REF = 188.00  # Ref# (left, above body)
+SL_X = 57.60  # measured from the reference document
 
 # Right-hand meta column.
 # The reference aligns this block on the COLONS: labels start at META_X,
@@ -201,7 +210,7 @@ Y_META_SESSION = 183.60
 # Decorative rules (x_start, x_end, y_top_down, colour, line_width)
 RULE_HEADER = (189.25, 654.30, 75.75, CYAN_HEADER, 1.90)
 RULE_TITLE = (359.35, 484.15, 193.80, CYAN_HEADER, 1.00)
-RULE_EMAIL_WIDTH = 0.60        # underline beneath the email address
+RULE_EMAIL_WIDTH = 0.60  # underline beneath the email address
 
 # Font sizes
 SIZE_INSTITUTE = 20.0
@@ -228,20 +237,20 @@ CONTACT_MOBILE = ", Mobile: 01400698135, 01747812303"
 #   (key, human label, default value, required)
 # --------------------------------------------------------------------
 FIELD_ORDER = [
-    ("name",            "Student Full Name",            "",                                 True),
-    ("sd_of",           "S/D of (Guardian Name)",       "",                                 True),
-    ("vill",            "Village (Vill)",               "",                                 True),
-    ("po",              "Post Office (P.O)",            "",                                 True),
-    ("ps",              "Police Station (P.S)",         "",                                 True),
-    ("dist",            "District (Dist)",              "",                                 True),
-    ("held_on",         "Final Exam Held On",           "OCTOBER-2025",                     True),
-    ("issue_date",      "Issue Date [DD/MM/YYYY]",      "",                                 True),
-    ("registration_no", "Registration No",              "",                                 True),
-    ("roll",            "Roll",                         "",                                 True),
-    ("session",         "Session",                      "2023-2024",                        True),
-    ("ref_no",          "Reference No (Ref#)",          "RCPI/BNC/PROSA-77/2014/663",       True),
-    ("course_duration", "Course Duration",              "Two (02) years",                   True),
-    ("sl_no",           "Serial No (SL) [blank = auto]", "",                                False),
+    ("name", "Student Full Name", "", True),
+    ("sd_of", "S/D of (Guardian Name)", "", True),
+    ("vill", "Village (Vill)", "", True),
+    ("po", "Post Office (P.O)", "", True),
+    ("ps", "Police Station (P.S)", "", True),
+    ("dist", "District (Dist)", "", True),
+    ("held_on", "Final Exam Held On", "OCTOBER-2025", True),
+    ("issue_date", "Issue Date [DD/MM/YYYY]", "", True),
+    ("registration_no", "Registration No", "", True),
+    ("roll", "Roll", "", True),
+    ("session", "Session", "2023-2024", True),
+    ("ref_no", "Reference No (Ref#)", "RCPI/BNC/PROSA-77/2014/663", True),
+    ("course_duration", "Course Duration", "Two (02) years", True),
+    ("sl_no", "Serial No (SL) [blank = auto]", "", False),
 ]
 
 DEFAULTS = {key: default for key, _label, default, _req in FIELD_ORDER}
@@ -253,21 +262,30 @@ CSV_COLUMNS = [key for key, _l, _d, _r in FIELD_ORDER]
 # --------------------------------------------------------------------
 # Device export (Termux / Android shared storage)
 # --------------------------------------------------------------------
+# Candidate roots searched in order when auto-exporting to a phone /
+# shared storage.  `RGEN_EXPORT_ROOT` (optional) is tried first so
+# desktop and Termux users can redirect exports anywhere.
+DEVICE_EXPORT_ROOTS = [
+    "/sdcard/Documents/rgen",
+    "/sdcard/documents/rgen",
+    "/storage/emulated/0/Documents/rgen",
+    "/storage/emulated/0/documents/rgen",
+    os.path.expanduser("~/storage/shared/Documents/rgen"),
+    "/sdcard/Download/rgen",
+    os.path.expanduser("~/storage/downloads/rgen"),
+]
+
+
 def export_to_device_storage(pdf_path, subfolder="testimonials", custom_filename=None):
     """Copy a generated PDF into Android shared storage when running on Termux."""
     filename = custom_filename or os.path.basename(pdf_path)
 
-    candidate_roots = [
-        "/sdcard/Documents/rgen",
-        "/sdcard/documents/rgen",
-        "/storage/emulated/0/Documents/rgen",
-        "/storage/emulated/0/documents/rgen",
-        os.path.expanduser("~/storage/shared/Documents/rgen"),
-        "/sdcard/Download/rgen",
-        os.path.expanduser("~/storage/downloads/rgen"),
-    ]
+    roots = list(DEVICE_EXPORT_ROOTS)
+    env_root = os.environ.get("RGEN_EXPORT_ROOT", "").strip()
+    if env_root:
+        roots.insert(0, env_root)
 
-    for root in candidate_roots:
+    for root in roots:
         target_dir = os.path.join(root, subfolder) if subfolder else root
         try:
             os.makedirs(target_dir, exist_ok=True)
@@ -333,11 +351,10 @@ def _tokenize(runs):
             continue
         parts = text.split(" ")
         for idx, part in enumerate(parts):
-            if idx > 0:
-                # a space was consumed here -> close the running word
-                if current:
-                    words.append(current)
-                    current = []
+            # A space was consumed here -> close the running word.
+            if idx > 0 and current:
+                words.append(current)
+                current = []
             if part:
                 current.append((part, font))
     if current:
@@ -375,7 +392,7 @@ def _wrap_words(c, words, max_width, size, space_width):
             current = [word]
             current_w = w
         else:
-            current = current + [word]
+            current = [*current, word]
             current_w = tentative
 
     if current:
@@ -383,8 +400,7 @@ def _wrap_words(c, words, max_width, size, space_width):
     return lines
 
 
-def _draw_paragraph(c, x_start, x_end, y_first, runs, size=SIZE_BODY,
-                    colour=INK, leading=None):
+def _draw_paragraph(c, x_start, x_end, y_first, runs, size=SIZE_BODY, colour=INK, leading=None):
     """
     Reflow styled runs into as many justified lines as the content needs.
 
@@ -408,15 +424,15 @@ def _draw_paragraph(c, x_start, x_end, y_first, runs, size=SIZE_BODY,
         is_last = idx == len(lines) - 1
         # Hand the pre-split words straight to the renderer; re-tokenising
         # a flattened run list would weld them back together.
-        _draw_line_words(c, x_start, x_end, y, line, size, colour,
-                         justify=not is_last, space_width=space_width)
+        _draw_line_words(
+            c, x_start, x_end, y, line, size, colour, justify=not is_last, space_width=space_width
+        )
         y += leading
 
     return y
 
 
-def _draw_line_words(c, x_start, x_end, y_top_down, words, size, colour,
-                     justify, space_width):
+def _draw_line_words(c, x_start, x_end, y_top_down, words, size, colour, justify, space_width):
     """Draw one already-broken line of words."""
     y = _y(y_top_down)
     c.setFillColor(colour)
@@ -466,8 +482,7 @@ def generate_testimonial(data, output_path, template_path=TEMPLATE_PDF):
     """
     register_fonts()
 
-    if not os.path.exists(template_path):
-        raise FileNotFoundError(f"Testimonial template PDF not found at: {template_path}")
+    validate_template(template_path, expected_size=(PAGE_WIDTH, PAGE_HEIGHT))
 
     values = dict(DEFAULTS)
     for key, val in (data or {}).items():
@@ -480,11 +495,9 @@ def generate_testimonial(data, output_path, template_path=TEMPLATE_PDF):
     c = canvas.Canvas(temp_overlay_path, pagesize=(PAGE_WIDTH, PAGE_HEIGHT))
 
     # ---------------- Header block ----------------
-    _draw_centered(c, Y_INSTITUTE, INSTITUTE_NAME, FONT_SERIF_BOLD,
-                   SIZE_INSTITUTE, CYAN_HEADER)
+    _draw_centered(c, Y_INSTITUTE, INSTITUTE_NAME, FONT_SERIF_BOLD, SIZE_INSTITUTE, CYAN_HEADER)
     _draw_rule(c, *RULE_HEADER)
-    _draw_centered(c, Y_TAGLINE, INSTITUTE_TAGLINE, FONT_SERIF_BOLD,
-                   SIZE_TAGLINE, CYAN_HEADER)
+    _draw_centered(c, Y_TAGLINE, INSTITUTE_TAGLINE, FONT_SERIF_BOLD, SIZE_TAGLINE, CYAN_HEADER)
 
     # ---------------- SL no (left, above Ref#) ----------------
     sl_no = values.get("sl_no", "").strip()
@@ -515,12 +528,10 @@ def generate_testimonial(data, output_path, template_path=TEMPLATE_PDF):
         c.drawString(META_VALUE_X, baseline, str(value))
 
     # ---------------- Title ----------------
-    _draw_centered(c, Y_TITLE, DOC_TITLE, FONT_CALLIGRAPHY_BOLD,
-                   SIZE_TITLE, CYAN_HEADER)
+    _draw_centered(c, Y_TITLE, DOC_TITLE, FONT_CALLIGRAPHY_BOLD, SIZE_TITLE, CYAN_HEADER)
     _draw_rule(c, *RULE_TITLE)
 
-    _draw_centered(c, Y_CERTIFY, CERTIFY_LEAD, FONT_CALLIGRAPHY_BOLD,
-                   SIZE_CERTIFY, INK)
+    _draw_centered(c, Y_CERTIFY, CERTIFY_LEAD, FONT_CALLIGRAPHY_BOLD, SIZE_CERTIFY, INK)
 
     # ---------------- Student name (centred, bold) ----------------
     name = values["name"].upper()
@@ -547,29 +558,41 @@ def generate_testimonial(data, output_path, template_path=TEMPLATE_PDF):
     # are, instead of forcing pre-baked breaks that only suit reference-
     # length data.
     duration = values["course_duration"]
-    para1 = address_runs + [(
-        f" regular Student of Rabeya Community Paramedic Institute. "
-        f"He/She has completed {duration} Community Paramedic Course. "
-        f"He/She appeared at the Final Examination, held on ",
-        FONT_CALLIGRAPHY,
-    ), (
-        values["held_on"], FONT_CALLIGRAPHY_BOLD,
-    ), (
-        ". His/her Registration was issued by Bangladesh Nursing and "
-        "Midwifery Council (BNMC).",
-        FONT_CALLIGRAPHY,
-    )]
+    para1 = [
+        *address_runs,
+        (
+            (
+                f" regular Student of Rabeya Community Paramedic Institute. "
+                f"He/She has completed {duration} Community Paramedic Course. "
+                f"He/She appeared at the Final Examination, held on "
+            ),
+            FONT_CALLIGRAPHY,
+        ),
+        (
+            values["held_on"],
+            FONT_CALLIGRAPHY_BOLD,
+        ),
+        (
+            ". His/her Registration was issued by Bangladesh Nursing and Midwifery Council (BNMC).",
+            FONT_CALLIGRAPHY,
+        ),
+    ]
     y_next = _draw_paragraph(c, LEFT_MARGIN, RIGHT_EDGE, Y_ADDRESS, para1)
 
     # Blank line between the two paragraphs, as in the reference.
     y_next += BODY_LEADING
 
-    para2 = [(
-        "To the best of my knowledge, he/she didn't take part of any activity "
-        "subversive of the state or discipline of this institute during "
-        "his/her study, I wish his/her every Success in life.",
-        FONT_CALLIGRAPHY,
-    )]
+    para2 = [
+        (
+            (
+                "To the best of my knowledge, he/she didn't take part of any "
+                "activity subversive of the state or discipline of this "
+                "institute during his/her study, I wish his/her every "
+                "Success in life."
+            ),
+            FONT_CALLIGRAPHY,
+        )
+    ]
     _draw_paragraph(c, LEFT_MARGIN, RIGHT_EDGE, y_next, para2)
 
     # ---------------- Principal ----------------
@@ -597,9 +620,11 @@ def generate_testimonial(data, output_path, template_path=TEMPLATE_PDF):
     c.setStrokeColor(LINK_BLUE)
     c.setLineWidth(RULE_EMAIL_WIDTH)
     c.line(email_x, y_contact - 2.2, email_x + w_email, y_contact - 2.2)
-    c.linkURL(f"mailto:{CONTACT_EMAIL}",
-              (email_x, y_contact - 3, email_x + w_email, y_contact + 11),
-              relative=0)
+    c.linkURL(
+        f"mailto:{CONTACT_EMAIL}",
+        (email_x, y_contact - 3, email_x + w_email, y_contact + 11),
+        relative=0,
+    )
 
     c.setFillColor(INK)
     c.drawString(email_x + w_email, y_contact, CONTACT_MOBILE)
@@ -607,23 +632,14 @@ def generate_testimonial(data, output_path, template_path=TEMPLATE_PDF):
     c.save()
 
     # ---------------- Merge overlay onto the pristine base ----------------
+    # pypdf-7-proof pattern, shared with the other engines via
+    # modules/pdf_compose.py
     try:
-        reader_tpl = pypdf.PdfReader(template_path)
-        reader_ovr = pypdf.PdfReader(temp_overlay_path)
-        writer = pypdf.PdfWriter()
-
-        page = reader_tpl.pages[0]
-        page.merge_page(reader_ovr.pages[0])
-        writer.add_page(page)
-
-        with open(output_path, "wb") as f:
-            writer.write(f)
+        merge_overlay_onto(template_path, temp_overlay_path, output_path)
     finally:
-        if os.path.exists(temp_overlay_path):
-            try:
-                os.remove(temp_overlay_path)
-            except Exception:
-                pass
+        # The overlay is never part of the output; a missing file is fine.
+        with contextlib.suppress(OSError):
+            os.remove(temp_overlay_path)
 
     return os.path.abspath(output_path)
 
