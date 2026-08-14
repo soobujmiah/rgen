@@ -1,0 +1,139 @@
+/// ===================================================================
+/// RGEN - Testimonial data model
+/// ===================================================================
+/// Holds the 13 fully editable fields of the RCPI Testimonial.
+/// Field keys deliberately match the Python engine and the CSV columns
+/// used by `batch_testimonial.py`, so a spreadsheet authored on Termux
+/// imports into the Android app unchanged, and vice-versa.
+/// ===================================================================
+class TestimonialModel {
+  /// Student full name (rendered upper-case, centred, bold).
+  String name;
+
+  /// Guardian name printed after the "S/D of" label.
+  String sdOf;
+
+  /// Village.
+  String vill;
+
+  /// Post office.
+  String po;
+
+  /// Police station.
+  String ps;
+
+  /// District.
+  String dist;
+
+  /// Month-year the final examination was held, e.g. `OCTOBER-2025`.
+  String heldOn;
+
+  /// Issue date shown in the right-hand meta column, e.g. `02/04/2026`.
+  String issueDate;
+
+  /// BNMC registration number.
+  String registrationNo;
+
+  /// Board roll number.
+  String roll;
+
+  /// Academic session, e.g. `2023-2024`.
+  String session;
+
+  /// Institutional reference number printed as `Ref# ...`.
+  String refNo;
+
+  /// Course length phrase woven into the body paragraph.
+  String courseDuration;
+
+  static const String defaultHeldOn = 'OCTOBER-2025';
+  static const String defaultSession = '2023-2024';
+  static const String defaultRefNo = 'RCPI/BNC/PROSA-77/2014/663';
+  static const String defaultCourseDuration = 'Two (02) years';
+
+  TestimonialModel({
+    required this.name,
+    required this.sdOf,
+    required this.vill,
+    required this.po,
+    required this.ps,
+    required this.dist,
+    this.heldOn = defaultHeldOn,
+    this.issueDate = '',
+    required this.registrationNo,
+    required this.roll,
+    this.session = defaultSession,
+    this.refNo = defaultRefNo,
+    this.courseDuration = defaultCourseDuration,
+  });
+
+  /// Build from a CSV row / map. Missing keys fall back to defaults so a
+  /// sparse spreadsheet still yields a valid document.
+  factory TestimonialModel.fromMap(Map<String, dynamic> map) {
+    String pick(String key, [String fallback = '']) {
+      final value = map[key];
+      if (value == null) return fallback;
+      final text = value.toString().trim();
+      return text.isEmpty ? fallback : text;
+    }
+
+    return TestimonialModel(
+      name: pick('name'),
+      sdOf: pick('sd_of'),
+      vill: pick('vill'),
+      po: pick('po'),
+      ps: pick('ps'),
+      dist: pick('dist'),
+      heldOn: pick('held_on', defaultHeldOn),
+      issueDate: pick('issue_date'),
+      registrationNo: pick('registration_no'),
+      roll: pick('roll'),
+      session: pick('session', defaultSession),
+      refNo: pick('ref_no', defaultRefNo),
+      courseDuration: pick('course_duration', defaultCourseDuration),
+    );
+  }
+
+  Map<String, String> toMap() => {
+        'name': name,
+        'sd_of': sdOf,
+        'vill': vill,
+        'po': po,
+        'ps': ps,
+        'dist': dist,
+        'held_on': heldOn,
+        'issue_date': issueDate,
+        'registration_no': registrationNo,
+        'roll': roll,
+        'session': session,
+        'ref_no': refNo,
+        'course_duration': courseDuration,
+      };
+
+  /// CSV header order shared with the Python CLI tool.
+  static const List<String> csvColumns = [
+    'name',
+    'sd_of',
+    'vill',
+    'po',
+    'ps',
+    'dist',
+    'held_on',
+    'issue_date',
+    'registration_no',
+    'roll',
+    'session',
+    'ref_no',
+    'course_duration',
+  ];
+
+  /// Filesystem-safe output filename, e.g. `Aeysha_Akter_Testimonial.pdf`.
+  String get suggestedFilename {
+    final cleaned = name
+        .replaceAll(RegExp(r'[^A-Za-z0-9 _-]'), '')
+        .trim()
+        .replaceAll(RegExp(r'\s+'), '_');
+    final base = cleaned.isEmpty ? 'Testimonial' : cleaned;
+    return '${base}_Testimonial.pdf';
+  }
+}

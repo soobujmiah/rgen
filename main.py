@@ -22,6 +22,12 @@ from modules.routine_engine import (
     generate_routine,
     export_to_device_storage as export_routine
 )
+from modules.testimonial_engine import (
+    generate_testimonial,
+    export_to_device_storage as export_testimonial,
+    safe_filename as testimonial_filename,
+    FIELD_ORDER as TESTIMONIAL_FIELDS
+)
 
 class Colors:
     HEADER = '\033[95m'
@@ -40,7 +46,7 @@ def print_banner():
     banner = f"""
 {Colors.CYAN}{Colors.BOLD}╔═══════════════════════════════════════════════════════════════════╗
 ║              RGEN - UNIFIED DOCUMENT GENERATOR                    ║
-║         1. Internship Certificate | 2. Class Routine              ║
+║   1. Internship Certificate | 2. Class Routine | 3. Testimonial   ║
 ║                 (Termux & Linux Terminal Edition)                 ║
 ╚═══════════════════════════════════════════════════════════════════╝{Colors.END}
 """
@@ -221,7 +227,94 @@ def generate_routine_flow():
         print(f"\n{Colors.RED}[X] Error: {e}{Colors.END}\n")
 
 # ==========================================
-# 3. MASTER MENU
+# 3. TESTIMONIAL GENERATION FLOW
+# ==========================================
+def prompt_testimonial_data():
+    """Step-by-step entry for all 13 editable Testimonial fields."""
+    print(f"\n{Colors.GREEN}{Colors.BOLD}▶ Step-by-Step Testimonial Information Entry:{Colors.END}\n")
+    print(f"{Colors.CYAN}  (Press Enter to accept the value shown in brackets){Colors.END}\n")
+
+    data = {}
+    today_str = datetime.datetime.now().strftime("%d/%m/%Y")
+
+    for idx, (key, label, default, required) in enumerate(TESTIMONIAL_FIELDS, start=1):
+        if key == 'issue_date' and not default:
+            default = today_str
+        data[key] = get_input(f"{idx:2d}. {label}", default=default, required=required)
+
+    return data
+
+
+def review_testimonial_data(data):
+    """Review screen with per-field editing before rendering."""
+    keys = [k for k, _l, _d, _r in TESTIMONIAL_FIELDS]
+    total = len(keys)
+
+    while True:
+        print_banner()
+        print(f"{Colors.YELLOW}{Colors.BOLD}════════════ [ TESTIMONIAL REVIEW & CONFIRMATION ] ════════════{Colors.END}\n")
+
+        for idx, (key, label, _default, _req) in enumerate(TESTIMONIAL_FIELDS, start=1):
+            value = data.get(key) or "(Blank)"
+            print(f" {Colors.CYAN}{idx:2d}. {label:<28}{Colors.END}: {Colors.BOLD}{value}{Colors.END}")
+
+        print(f"\n{Colors.YELLOW}─────────────────────────────────────────────────────────────────{Colors.END}")
+        print(f"{Colors.GREEN}[1] Confirm & Generate Testimonial PDF{Colors.END}")
+        print(f"{Colors.BLUE}[2] Edit a Field{Colors.END}")
+        print(f"{Colors.RED}[3] Cancel{Colors.END}")
+
+        choice = input(f"\n{Colors.BOLD}Select option (1/2/3): {Colors.END}").strip()
+
+        if choice == '1':
+            return True
+        elif choice == '2':
+            edit_num = input(f"{Colors.BOLD}Enter field number (1-{total}): {Colors.END}").strip()
+            try:
+                pos = int(edit_num) - 1
+            except ValueError:
+                continue
+            if 0 <= pos < total:
+                key, label, _default, required = TESTIMONIAL_FIELDS[pos]
+                data[key] = get_input(
+                    f"Enter new value for [{label}]",
+                    default=data.get(key, ''),
+                    required=required
+                )
+        elif choice == '3':
+            return False
+
+
+def generate_single_testimonial_flow():
+    print_banner()
+    data = prompt_testimonial_data()
+    if not review_testimonial_data(data):
+        print(f"\n{Colors.RED}[!] Cancelled.{Colors.END}")
+        return
+
+    filename = testimonial_filename(data.get('name', ''))
+    output_dir = os.path.join(BASE_DIR, "output", "testimonials")
+    output_path = os.path.join(output_dir, filename)
+
+    print(f"\n{Colors.CYAN}[*] Rendering Testimonial PDF... Please wait...{Colors.END}")
+    try:
+        saved_file = generate_testimonial(data, output_path)
+        size_kb = os.path.getsize(saved_file) / 1024.0
+
+        print(f"\n{Colors.GREEN}{Colors.BOLD}✓ SUCCESS! Testimonial generated successfully!{Colors.END}")
+        print(f"  {Colors.BOLD}Student    :{Colors.END} {Colors.YELLOW}{data.get('name')}{Colors.END}")
+        print(f"  {Colors.BOLD}Local Path :{Colors.END} {Colors.UNDERLINE}{saved_file}{Colors.END}")
+        print(f"  {Colors.BOLD}File Size  :{Colors.END} {size_kb:.1f} KB")
+
+        exported_path = export_testimonial(saved_file, subfolder="testimonials", custom_filename=filename)
+        if exported_path:
+            print(f"  {Colors.GREEN}{Colors.BOLD}Phone Path :{Colors.END} {Colors.YELLOW}{Colors.BOLD}{exported_path}{Colors.END}")
+            print(f"  {Colors.CYAN}(Open File Manager ➔ Documents ➔ rgen ➔ testimonials){Colors.END}\n")
+    except Exception as e:
+        print(f"\n{Colors.RED}[X] Error: {e}{Colors.END}\n")
+
+
+# ==========================================
+# 4. MASTER MENU
 # ==========================================
 def main():
     while True:
@@ -230,10 +323,12 @@ def main():
         print(f" {Colors.GREEN}[1]{Colors.END} Internship Completion Certificate (Step-by-Step Single Mode)")
         print(f" {Colors.CYAN}[2]{Colors.END} Bulk Certificates from CSV (Batch Generation)")
         print(f" {Colors.YELLOW}[3]{Colors.END} Class Routine (Update Publishing Date)")
-        print(f" {Colors.BLUE}[4]{Colors.END} Create/Reset Sample CSV Template Files")
+        print(f" {Colors.GREEN}[4]{Colors.END} Testimonial (Step-by-Step Single Mode)")
+        print(f" {Colors.CYAN}[5]{Colors.END} Bulk Testimonials from CSV (Batch Generation)")
+        print(f" {Colors.BLUE}[6]{Colors.END} Create/Reset Sample CSV Template Files")
         print(f" {Colors.RED}[0]{Colors.END} Exit\n")
         
-        choice = input(f"{Colors.BOLD}Select an option (1/2/3/4/0): {Colors.END}").strip()
+        choice = input(f"{Colors.BOLD}Select an option (1/2/3/4/5/6/0): {Colors.END}").strip()
         
         if choice == '1':
             while True:
@@ -252,8 +347,20 @@ def main():
                 if cont != 'y':
                     break
         elif choice == '4':
+            while True:
+                generate_single_testimonial_flow()
+                cont = input(f"{Colors.BOLD}Generate another testimonial? (y/n): {Colors.END}").strip().lower()
+                if cont != 'y':
+                    break
+        elif choice == '5':
+            import batch_testimonial
+            batch_testimonial.run_batch_mode()
+            input(f"\n{Colors.BOLD}Press Enter to return to main menu...{Colors.END}")
+        elif choice == '6':
             import batch_certificate
+            import batch_testimonial
             batch_certificate.create_sample_csv()
+            batch_testimonial.create_sample_csv()
             input(f"\n{Colors.BOLD}Press Enter to return to main menu...{Colors.END}")
         elif choice == '0':
             print(f"\n{Colors.GREEN}Thank you for using RGEN Studio! Goodbye.{Colors.END}\n")

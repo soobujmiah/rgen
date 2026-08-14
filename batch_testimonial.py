@@ -1,0 +1,160 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+====================================================================
+ RGEN - Bulk Testimonial Generator (CSV Batch Mode)
+====================================================================
+Generates hundreds of RCPI Testimonials from a single spreadsheet in
+seconds, and auto-exports each one to Android shared storage when the
+tool is running under Termux.
+
+CSV columns (header row is required, order does not matter):
+
+    name, sd_of, vill, po, ps, dist, held_on, issue_date,
+    registration_no, roll, session, ref_no, course_duration
+
+Any column you omit falls back to the engine default, so a minimal
+CSV containing just `name` will still produce a valid document.
+
+Usage:
+    python3 batch_testimonial.py                     # interactive
+    python3 batch_testimonial.py students.csv        # explicit file
+    python3 batch_testimonial.py --sample            # write templates
+====================================================================
+"""
+
+import os
+import csv
+import sys
+
+from modules.testimonial_engine import (
+    generate_testimonial,
+    export_to_device_storage,
+    safe_filename,
+    CSV_COLUMNS,
+    DEFAULTS,
+    BASE_DIR,
+)
+
+SAMPLE_CSV_PATH = os.path.join(BASE_DIR, "bulk_testimonials_example.csv")
+EMPTY_CSV_PATH = os.path.join(BASE_DIR, "empty_testimonial_template.csv")
+OUTPUT_DIR = os.path.join(BASE_DIR, "output", "testimonials")
+
+
+def create_sample_csv():
+    """Write a populated example CSV and a blank header-only template."""
+    rows = [
+        [
+            "Aeysha Akter", "A Salam Mollah", "Horinkhana", "Bagerhat Sadar-9300",
+            "Bagerhat Sadar", "Bagerhat", "OCTOBER-2025", "02/04/2026",
+            "13192", "25901765", "2023-2024",
+            "RCPI/BNC/PROSA-77/2014/663", "Two (02) years",
+        ],
+        [
+            "Md. Rakibul Hasan", "Abdul Karim", "Kolatia", "Savar-1340",
+            "Savar", "Dhaka", "OCTOBER-2025", "02/04/2026",
+            "13193", "25901766", "2023-2024",
+            "RCPI/BNC/PROSA-77/2014/664", "Two (02) years",
+        ],
+        [
+            "Farzana Yasmin", "Nurul Islam", "Ashulia", "Ashulia-1341",
+            "Ashulia", "Dhaka", "OCTOBER-2025", "02/04/2026",
+            "13194", "25901767", "2023-2024",
+            "RCPI/BNC/PROSA-77/2014/665", "Two (02) years",
+        ],
+    ]
+
+    with open(SAMPLE_CSV_PATH, "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(CSV_COLUMNS)
+        writer.writerows(rows)
+
+    with open(EMPTY_CSV_PATH, "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(CSV_COLUMNS)
+
+    print(f"\n[OK] Sample CSV created      : {SAMPLE_CSV_PATH}")
+    print(f"[OK] Blank CSV template made : {EMPTY_CSV_PATH}")
+
+
+def run_batch_mode(csv_path=None):
+    """Generate a testimonial for every row of the supplied CSV."""
+    if not csv_path:
+        if not os.path.exists(SAMPLE_CSV_PATH):
+            create_sample_csv()
+        user_path = input(f"\nEnter path to CSV file [{SAMPLE_CSV_PATH}]: ").strip()
+        csv_path = user_path if user_path else SAMPLE_CSV_PATH
+
+    if not os.path.exists(csv_path):
+        print(f"\n[X] Error: CSV file not found at: {csv_path}")
+        return
+
+    os.makedirs(OUTPUT_DIR, exist_ok=True)
+
+    print(f"\n[*] Reading CSV file: {csv_path}")
+    with open(csv_path, "r", encoding="utf-8-sig") as f:
+        reader = csv.DictReader(f)
+        rows = list(reader)
+
+    total = len(rows)
+    if total == 0:
+        print("[!] Warning: No data rows found in the CSV file.")
+        return
+
+    unknown = set()
+    for row in rows:
+        for key in row.keys():
+            if key and key.strip() not in DEFAULTS:
+                unknown.add(key.strip())
+    if unknown:
+        print(f"[!] Ignoring unrecognised column(s): {', '.join(sorted(unknown))}")
+
+    print(f"[*] Found {total} student record(s). Starting batch rendering...\n")
+
+    success_count = 0
+    fail_count = 0
+    last_exported_dir = None
+
+    for idx, row in enumerate(rows, start=1):
+        clean = {k.strip(): (v or "").strip()
+                 for k, v in row.items() if k and k.strip() in DEFAULTS}
+        name = clean.get("name") or f"Student_{idx}"
+        roll = clean.get("roll", "")
+
+        base = safe_filename(name)
+        filename = f"{idx:03d}_{base[:-4]}_{roll}.pdf" if roll else f"{idx:03d}_{base}"
+        output_file = os.path.join(OUTPUT_DIR, filename)
+
+        try:
+            generate_testimonial(clean, output_file)
+            exported = export_to_device_storage(
+                output_file, subfolder="testimonials", custom_filename=filename
+            )
+            if exported:
+                last_exported_dir = os.path.dirname(exported)
+            print(f"  [{idx}/{total}] [OK] {name} -> {filename}")
+            success_count += 1
+        except Exception as exc:
+            print(f"  [{idx}/{total}] [X]  Failed ({name}): {exc}")
+            fail_count += 1
+
+    print("\n" + "=" * 58)
+    print(f" Total Processed : {success_count}/{total} Successful | {fail_count} Failed")
+    print(f" Local Output    : {OUTPUT_DIR}")
+    if last_exported_dir:
+        print(f" Phone Storage   : {last_exported_dir}")
+        print(" (File Manager -> Documents -> rgen -> testimonials)")
+    elif os.path.exists("/data/data/com.termux"):
+        print(" Tip: run 'termux-setup-storage' to auto-save into /sdcard/Documents/rgen")
+    print("=" * 58 + "\n")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1:
+        arg = sys.argv[1].strip()
+        if arg in ("--sample", "-s", "sample", "create-sample"):
+            create_sample_csv()
+        else:
+            run_batch_mode(arg)
+    else:
+        run_batch_mode()

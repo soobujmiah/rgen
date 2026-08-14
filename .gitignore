@@ -8,3 +8,5 @@ output/routines/*.pdf
 !output/routines/.gitkeep
 .venv/
 env/
+output/testimonials/*.pdf
+!output/testimonials/.gitkeep

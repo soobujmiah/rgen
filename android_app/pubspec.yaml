@@ -32,11 +32,14 @@ flutter:
   assets:
     - assets/certificate_template.pdf
     - assets/routine_template.pdf
+    - assets/testimonial_template.pdf
     - assets/images/govt_logo.png
     - assets/images/watermark.png
     - assets/images/border.png
     - assets/images/sig_rmo.png
     - assets/images/sig_uhfpo.png
+    - assets/images/testimonial_border.png
+    - assets/images/rcpi_seal.png
     - assets/fonts/NotoSerif-Regular.ttf
     - assets/fonts/NotoSerif-Bold.ttf
     - assets/fonts/NotoSerif-Italic.ttf

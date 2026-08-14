@@ -15,6 +15,7 @@
 7. [Android Storage & Auto-Export Mechanics](#7-android-storage--auto-export-mechanics)
 8. [GitHub Actions CI/CD Pipeline](#8-github-actions-cicd-pipeline)
 9. [Troubleshooting & Common Pitfalls](#9-troubleshooting--common-pitfalls)
+10. [Case Study: The Testimonial Engine](#10-case-study-the-testimonial-engine)
 
 ---
 
@@ -68,18 +69,24 @@ Both engines share the **exact same vector PDF templates and TrueType fonts** st
 rgen/
 ├── .github/
 │   └── workflows/
-│       └── build-apk.yml            # CI/CD: Auto-builds release APK on git push
+│       ├── build-apk.yml            # CI/CD: Auto-builds release APK on git push
+│       └── verify-testimonial.yml   # CI: Renders sample PDFs + PNG previews
 ├── assets/                          # Core assets used by Python engine
 │   ├── fonts/                       # Noto Serif & Noto Sans TTF fonts
 │   ├── images/                      # Emblem, watermark, border, doctor signatures
 │   ├── certificate_template.pdf     # Pristine base certificate template (343 KB)
-│   └── routine_template.pdf         # Pristine base routine template (196 KB)
+│   ├── routine_template.pdf         # Pristine base routine template (196 KB)
+│   └── testimonial_template.pdf     # Text-free testimonial canvas (154 KB)
 ├── modules/
 │   ├── certificate_engine.py        # Python certificate generator module
-│   └── routine_engine.py            # Python routine generator module
+│   ├── routine_engine.py            # Python routine generator module
+│   └── testimonial_engine.py        # Python testimonial generator module
+├── tools/
+│   └── build_testimonial_template.py # Rebuilds the testimonial base canvas
 ├── output/
 │   ├── certificates/                # Local output directory for certificates
-│   └── routines/                    # Local output directory for routines
+│   ├── routines/                    # Local output directory for routines
+│   └── testimonials/                # Local output directory for testimonials
 ├── android_app/                     # Complete Flutter Android native project
 │   ├── android/                     # Native Gradle & Android Manifest
 │   │   ├── app/build.gradle         # Configured with compileSdk 35, targetSdk 35
@@ -87,16 +94,19 @@ rgen/
 │   │   └── gradle/wrapper/          # Gradle 8.7 distribution
 │   ├── assets/                      # Assets mirrored for Android bundle
 │   ├── lib/
-│   │   ├── models/                  # Certificate & Routine data models
+│   │   ├── models/                  # Certificate & Testimonial data models
 │   │   ├── screens/                 # UI screens (Home, Forms, Preview, CSV)
 │   │   ├── services/                # Syncfusion PDF generation & storage
 │   │   └── main.dart                # Flutter app entry point
 │   └── pubspec.yaml                 # Flutter dependencies & asset registrations
 ├── main.py                          # Master CLI interactive selection menu
 ├── batch_certificate.py             # Dedicated bulk CSV certificate generator
+├── batch_testimonial.py             # Dedicated bulk CSV testimonial generator
 ├── bulk_students_example.csv        # Ready-to-use sample CSV with 12 records
 ├── students_template.csv            # Template CSV with 5 sample rows
 ├── empty_template.csv               # Blank CSV template for data entry
+├── bulk_testimonials_example.csv    # Sample testimonial CSV (3 records)
+├── empty_testimonial_template.csv   # Blank testimonial CSV for data entry
 ├── setup.sh                         # One-click installer for Termux & Linux
 ├── run.sh                           # Fast execution launcher
 ├── requirements.txt                 # Python dependencies
@@ -409,3 +419,170 @@ jobs:
 | **`Permission denied: /sdcard/Documents/rgen`** | Termux storage permission not granted | Run `termux-setup-storage` in Termux and tap **Allow**. |
 | **`No named parameter with name 'width' in Positioned`** | `pw.Positioned` in Flutter PDF does not accept width | Wrap child in `pw.SizedBox(width: ..., child: ...)` instead. |
 | **`Black background in PDF`** | Trying to redraw opaque image mask | Use `syncfusion_flutter_pdf` with pristine vector template `assets/certificate_template.pdf`. |
+| **Testimonial body text looks upright, not calligraphic** | Genuine Lucida Calligraphy TTFs are absent, engine fell back to NotoSerif | Drop the real TTFs into `assets/fonts/` and `android_app/assets/fonts/` (see §10.6). Check the CI log line `Calligraphic face in use:`. |
+| **Testimonial text sits slightly high/low in the APK only** | Syncfusion positions by line-box top, ReportLab by baseline | Tune `serifAscentRatio` / `calligraphyAscentRatio` in `testimonial_pdf.dart` — never the shared baseline table. |
+
+---
+
+## 10. Case Study: The Testimonial Engine
+
+The Testimonial tool is the newest addition and is the **reference implementation** to copy when adding future documents. It demonstrates the complete pattern end-to-end: reverse-engineered layout, a text-free base canvas, twin engines, a shared CSV contract, and automated visual verification.
+
+### 10.1 Reverse-Engineering the Source Document
+
+The layout was not guessed. It was recovered from the original PDF by decompressing its content stream and composing every transformation matrix:
+
+```python
+# For each text-showing operation the PDF applies:
+#   cm  -> current transformation matrix  (sx, 0, 0, sy, tx, ty)
+#   Td  -> text offset within that matrix (dx, dy)
+#   Tf  -> font resource + nominal size
+#
+# The true page coordinates and visual size are therefore:
+absolute_x    = tx + dx * sx
+baseline_from_top = ty + (-dy) * sx
+visual_size   = nominal_size * sx
+```
+
+Glyph codes were decoded through each font's `/ToUnicode` CMap (`beginbfchar` / `beginbfrange`) to recover readable text. Colours came from the `rg` operators, and the decorative rules from the `m` / `l` path operators combined with each `ExtGState`'s `LW`.
+
+> **Takeaway:** when a client hands you a PDF, extract the geometry instead of eyeballing it. Everything you need is in the content stream.
+
+### 10.2 The Text-Free Base Canvas
+
+`tools/build_testimonial_template.py` writes `assets/testimonial_template.pdf` containing **only** the gold border and the RCPI seal — deliberately **no text at all**.
+
+```bash
+python3 tools/build_testimonial_template.py
+```
+
+The script is a self-contained raw PDF 1.4 writer (no PDF library required; Pillow is used only to read the PNGs). Both source images were extracted from the reference document as `FlateDecode` RGB streams paired with `DeviceGray` `/SMask` alpha channels.
+
+**Why keep the canvas text-free?**
+
+| Benefit | Explanation |
+| :--- | :--- |
+| One source of truth | Typography lives only in the engines, never split across a binary and code. |
+| No double-embedded fonts | Smaller output PDFs. |
+| Future-proof | Any fixed label can be promoted to an editable field without regenerating the binary. |
+
+### 10.3 The Shared Baseline Table
+
+Both engines hard-code the *same* numbers, expressed as **baselines measured from the top of the page** (the space the original was authored in).
+
+| Element | X | Baseline (from top) | Size | Face |
+| :--- | ---: | ---: | ---: | :--- |
+| Institute name | centred | 72.60 | 20.0 | Serif Bold, cyan |
+| Header rule | 189.25 → 654.30 | 75.75 | 1.90 w | cyan |
+| Tagline | centred | 95.60 | 20.0 | Serif Bold, cyan |
+| `Ref# …` | 55.95 | 188.00 | 12.0 | Serif, black |
+| Meta column | 571.50 | 134.50 / 150.85 / 167.20 / 183.55 | 12.0 | Serif, black |
+| `Testimonial` | centred | 191.35 | 20.0 | Calligraphy Bold, cyan |
+| Title rule | 359.35 → 484.15 | 193.80 | 1.00 w | cyan |
+| `This is to certify that` | centred | 210.85 | 14.0 | Calligraphy Bold |
+| Student name | centred | 244.10 | 12.0 | Calligraphy Bold |
+| Address line | 49.50 → 792.50 | 274.20 | 12.0 | mixed |
+| Body lines 1–3 | 49.50 → 792.50 | 293.00 / 311.80 / 330.60 | 12.0 | mixed |
+| Body lines 4–5 | 49.50 → 792.50 | 368.20 / 387.00 | 12.0 | Calligraphy |
+| `Principal` | 685.55 | 479.25 | 14.0 | Serif |
+| Contact footer | centred | 521.45 | 12.0 | Serif + blue link |
+
+Palette: header cyan `rgb(2,165,227)`, body ink `rgb(54,54,61)`, meta black, link blue.
+
+> ⚠️ **Change these numbers in both engines or nowhere.** A drift between `testimonial_engine.py` and `testimonial_pdf.dart` is the single most likely way to break output parity.
+
+### 10.4 Coordinate Conversion — The Critical Difference
+
+The two rendering stacks anchor text differently. This is the classic bug source:
+
+```python
+# Python / ReportLab — anchors on the BASELINE, origin bottom-left
+def _y(top_down_baseline):
+    return PAGE_HEIGHT - top_down_baseline
+```
+
+```dart
+// Dart / Syncfusion — anchors on the TOP of the line box, origin top-left
+static double _top(double baselineFromTop, PdfFont font, double ratio) {
+  return baselineFromTop - (font.height * ratio);
+}
+```
+
+`ratio` is the font's ascent as a fraction of its reported line height (NotoSerif: `1069 / 1362 ≈ 0.7849`). If the app's text sits a hair high or low against the CLI output, **tune the ratio — never the baseline table.**
+
+### 10.5 Multi-Font Justification
+
+The body mixes Regular prose with Bold values on a single justified line. A naive `text.split(' ')` detaches punctuation from its value, producing `Mollah , Vill:` instead of `Mollah, Vill:`.
+
+The fix, implemented identically in both engines, is a tokenizer whose unit of work is a **word that may span several fonts**:
+
+```
+runs   = [("S/D of ", REG), ("A Salam Mollah", BOLD), (", Vill: ", REG), …]
+words  = [ [("S/D",REG)], [("of",REG)],
+           [("A",BOLD)], [("Salam",BOLD)], [("Mollah",BOLD), (",",REG)],   ← welded
+           [("Vill:",REG)], … ]
+```
+
+Justification then measures whole words and distributes slack across the gaps:
+
+```
+space = (x_end - x_start - sum(word_widths)) / (word_count - 1)
+space = max(space, width_of_space * 0.62)   # never collapse into mush
+```
+
+Python: `_tokenize()` / `_justify_to()`. Dart: `_tokenize()` / `_justify()`.
+
+### 10.6 Proprietary Font Strategy
+
+The document uses **Lucida Calligraphy**, which cannot be redistributed. Both engines resolve the face at runtime through an ordered candidate list and *never hard-fail*:
+
+1. `LucidaCalligraphy-Regular.ttf` + `-Bold.ttf` — pixel-identical
+2. `Z003-MediumItalic.ttf` — open-licence URW Chancery lookalike
+3. `NotoSerif-Italic` / `-BoldItalic` — guaranteed fallback
+
+To install the genuine fonts:
+
+```bash
+cp LucidaCalligraphy-Regular.ttf LucidaCalligraphy-Bold.ttf assets/fonts/
+cp LucidaCalligraphy-Regular.ttf LucidaCalligraphy-Bold.ttf android_app/assets/fonts/
+# then list both files under `assets:` in android_app/pubspec.yaml
+```
+
+No code changes required. `calligraphy_source()` reports the active face, and CI prints it on every run.
+
+### 10.7 The Shared CSV Contract
+
+`TestimonialModel.csvColumns` (Dart) and `CSV_COLUMNS` (Python) are the same 13 keys in the same order, so **one spreadsheet drives both platforms**:
+
+```
+name, sd_of, vill, po, ps, dist, held_on, issue_date,
+registration_no, roll, session, ref_no, course_duration
+```
+
+Both readers strip the UTF-8 BOM, tolerate any column order, ignore unknown columns, skip rows with a blank `name`, and fall back to defaults for anything omitted.
+
+### 10.8 Automated Visual Verification
+
+`.github/workflows/verify-testimonial.yml` is the review loop for anyone developing without a local Python or Flutter toolchain. On every relevant push it:
+
+1. Validates that `testimonial_template.pdf` exists, is >50 KB and starts with `%PDF-`.
+2. Prints which calligraphic face resolved.
+3. Renders one single testimonial plus the full CSV batch.
+4. Asserts every page is exactly **842 × 595 pt** and contains the expected strings (`Testimonial`, the institute name, `Principal`).
+5. Rasterises each page to PNG at 120 dpi.
+6. Uploads PDFs **and** previews as the `Testimonial-Samples` artifact.
+
+Download that artifact from the **Actions** tab to review real output on a phone, with nothing installed locally.
+
+### 10.9 Checklist for the Next Document
+
+- [ ] Extract geometry from the reference PDF (§10.1) rather than estimating it.
+- [ ] Build a **text-free** base canvas under `tools/` (§10.2).
+- [ ] Write `modules/<doc>_engine.py` with a shared baseline table and a `FIELD_ORDER` list.
+- [ ] Write `android_app/lib/services/<doc>_pdf.dart` using the *same* numbers plus `_top()` conversion.
+- [ ] Add `<doc>_model.dart` exposing `csvColumns` identical to Python's `CSV_COLUMNS`.
+- [ ] Add the form screen, the bulk CSV screen, and two cards on `home_screen.dart`.
+- [ ] Register every new asset in `android_app/pubspec.yaml`.
+- [ ] Wire the CLI menu, a `batch_<doc>.py`, and `.gitignore` output rules.
+- [ ] Extend the verification workflow to render and assert the new document.
+- [ ] Document the field table in `README.md`.

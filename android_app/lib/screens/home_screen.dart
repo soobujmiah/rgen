@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'certificate_form.dart';
 import 'routine_form.dart';
 import 'bulk_csv_screen.dart';
+import 'testimonial_form.dart';
+import 'bulk_testimonial_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -53,6 +55,30 @@ class HomeScreen extends StatelessWidget {
             onTap: () => Navigator.push(
               context,
               MaterialPageRoute(builder: (context) => const RoutineFormScreen()),
+            ),
+          ),
+          const SizedBox(height: 12),
+          _buildActionCard(
+            context: context,
+            title: 'Testimonial',
+            subtitle: 'Full editable RCPI testimonial with address & registration',
+            icon: Icons.workspace_premium_outlined,
+            color: Colors.deepPurple.shade700,
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (context) => const TestimonialFormScreen()),
+            ),
+          ),
+          const SizedBox(height: 12),
+          _buildActionCard(
+            context: context,
+            title: 'Bulk CSV Testimonials',
+            subtitle: 'Generate 100+ testimonials at once from CSV / Excel',
+            icon: Icons.library_books_outlined,
+            color: Colors.orange.shade800,
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (context) => const BulkTestimonialScreen()),
             ),
           ),
           const SizedBox(height: 24),

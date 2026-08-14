@@ -1,0 +1,137 @@
+name: Verify Testimonial Engine
+
+# Renders real Testimonial PDFs on GitHub's runners and uploads them
+# (plus PNG previews you can open straight from your phone) as build
+# artifacts. This is the review loop for the Python CLI engine.
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'modules/testimonial_engine.py'
+      - 'batch_testimonial.py'
+      - 'tools/build_testimonial_template.py'
+      - 'assets/**'
+      - 'main.py'
+      - '.github/workflows/verify-testimonial.yml'
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  render:
+    name: Render sample documents
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pymupdf
+
+      - name: Verify template integrity
+        run: |
+          python - <<'PY'
+          import os, sys
+          tpl = "assets/testimonial_template.pdf"
+          assert os.path.exists(tpl), "testimonial_template.pdf is missing"
+          size = os.path.getsize(tpl)
+          assert size > 50_000, f"template suspiciously small: {size} bytes"
+          with open(tpl, "rb") as f:
+              head = f.read(8)
+          assert head.startswith(b"%PDF-"), "template is not a valid PDF"
+          print(f"[OK] template present and valid ({size/1024:.1f} KB)")
+          PY
+
+      - name: Report active calligraphic font
+        run: |
+          python - <<'PY'
+          from modules.testimonial_engine import calligraphy_source
+          src = calligraphy_source()
+          print(f"Calligraphic face in use: {src}")
+          if src == "fallback":
+              print("::notice::Using the NotoSerif fallback. Drop the real "
+                    "Lucida Calligraphy TTFs into assets/fonts/ for a "
+                    "pixel-identical match to the reference document.")
+          PY
+
+      - name: Render single testimonial
+        run: |
+          python - <<'PY'
+          from modules.testimonial_engine import generate_testimonial
+          data = dict(
+              name="Aeysha Akter",
+              sd_of="A Salam Mollah",
+              vill="Horinkhana",
+              po="Bagerhat Sadar-9300",
+              ps="Bagerhat Sadar",
+              dist="Bagerhat",
+              held_on="OCTOBER-2025",
+              issue_date="02/04/2026",
+              registration_no="13192",
+              roll="25901765",
+              session="2023-2024",
+          )
+          path = generate_testimonial(data, "ci_output/single_testimonial.pdf")
+          print("[OK] wrote", path)
+          PY
+
+      - name: Render bulk batch from CSV
+        run: python batch_testimonial.py bulk_testimonials_example.csv
+
+      - name: Rasterise previews (PNG)
+        run: |
+          python - <<'PY'
+          import os, glob
+          import pymupdf
+
+          os.makedirs("ci_output/previews", exist_ok=True)
+          targets = sorted(glob.glob("ci_output/*.pdf")) + \
+                    sorted(glob.glob("output/testimonials/*.pdf"))
+
+          if not targets:
+              raise SystemExit("no PDFs were produced")
+
+          for pdf in targets:
+              doc = pymupdf.open(pdf)
+              page = doc[0]
+              if abs(page.rect.width - 842) > 2 or abs(page.rect.height - 595) > 2:
+                  raise SystemExit(
+                      f"{pdf}: expected A4 landscape 842x595, got "
+                      f"{page.rect.width:.0f}x{page.rect.height:.0f}"
+                  )
+              text = page.get_text()
+              for needed in ("Testimonial", "RABEYA COMMUNITY PARAMEDIC INSTITUTE",
+                             "Principal"):
+                  if needed not in text:
+                      raise SystemExit(f"{pdf}: missing expected text {needed!r}")
+              name = os.path.splitext(os.path.basename(pdf))[0]
+              page.get_pixmap(dpi=120).save(f"ci_output/previews/{name}.png")
+              doc.close()
+              print(f"[OK] {pdf} verified and rasterised")
+          PY
+
+      - name: Collect outputs
+        run: |
+          mkdir -p ci_output/pdfs
+          cp output/testimonials/*.pdf ci_output/pdfs/ 2>/dev/null || true
+          cp ci_output/*.pdf ci_output/pdfs/ 2>/dev/null || true
+          ls -la ci_output/pdfs ci_output/previews
+
+      - name: Upload rendered samples
+        uses: actions/upload-artifact@v4
+        with:
+          name: Testimonial-Samples
+          path: |
+            ci_output/pdfs
+            ci_output/previews
+          if-no-files-found: error
