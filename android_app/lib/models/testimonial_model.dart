@@ -48,9 +48,9 @@ class TestimonialModel {
 
   /// Serial number printed top-left above the Ref# line.
   ///
-  /// The stored value may be just the number (for example `13`) or may
-  /// already contain the label (`SL-13` / `SL- 13`). [formattedSlNo]
-  /// normalises every non-blank value to `SL- 13` before it is rendered.
+  /// The stored value may be just the number (for example `14`) or may
+  /// already contain the label (`SL-14` / `SL- 0014`). [formattedSlNo]
+  /// normalises numeric values to four digits (`SL- 0014`) before rendering.
   /// Blank hides the line entirely; bulk mode auto-fills it.
   String slNo;
 
@@ -108,16 +108,22 @@ class TestimonialModel {
   ///
   /// Users commonly type only the number into a form or CSV. Keeping the
   /// label here, at the rendering boundary, prevents a raw value such as
-  /// `13` from reaching the document. Existing labelled forms are accepted
-  /// and normalised, so the prefix is never duplicated.
+  /// `14` from reaching the document. Existing labelled forms are accepted
+  /// and normalised, so the prefix is never duplicated. Numeric values are
+  /// left-padded to four digits: `1` becomes `SL- 0001`, while `14` becomes
+  /// `SL- 0014`.
   String get formattedSlNo {
     final raw = slNo.trim();
     if (raw.isEmpty) return '';
 
-    final serial = raw
+    String serial = raw
         .replaceFirst(RegExp(r'^SL\s*-\s*', caseSensitive: false), '')
         .trim();
-    return serial.isEmpty ? '' : 'SL- $serial';
+    if (serial.isEmpty) return '';
+    if (RegExp(r'^\d+$').hasMatch(serial)) {
+      serial = serial.padLeft(4, '0');
+    }
+    return 'SL- $serial';
   }
 
   Map<String, String> toMap() => {

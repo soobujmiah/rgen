@@ -74,15 +74,24 @@ class TestimonialEngineTests(unittest.TestCase):
         self.assertIn("2023-2024", text)  # default session
 
     def test_sl_label_is_added_and_normalised(self):
-        for supplied in ("13", "SL-13", "SL- 13", "sl - 13"):
+        cases = {
+            "1": "SL- 0001",
+            "14": "SL- 0014",
+            "0014": "SL- 0014",
+            "SL-14": "SL- 0014",
+            "SL- 0014": "SL- 0014",
+            "sl - 14": "SL- 0014",
+            "2024/14": "SL- 2024/14",
+        }
+        for supplied, expected in cases.items():
             with self.subTest(supplied=supplied):
-                self.assertEqual(format_sl_no(supplied), "SL- 13")
+                self.assertEqual(format_sl_no(supplied), expected)
 
         self.assertEqual(format_sl_no(""), "")
 
-        data = dict(TESTIMONIAL, sl_no="13")
+        data = dict(TESTIMONIAL, sl_no="14")
         path = generate_testimonial(data, self.output_path("sl-prefix.pdf"))
-        self.assertIn("SL- 13", self.extract_text(path))
+        self.assertIn("SL- 0014", self.extract_text(path))
 
     def test_calligraphy_font_resolves_to_a_real_face(self):
         # Neither "fallback" (no calligraphic font at all) nor a crash.

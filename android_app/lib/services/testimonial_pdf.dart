@@ -252,8 +252,8 @@ class TestimonialPdfService {
         serifAscentRatio);
 
     // ---------------- SL no (above Ref#) ----------------
-    // Always render the label here rather than trusting form/CSV input to
-    // include it. For example, a stored value of "13" becomes "SL- 13".
+    // Always render the label and four-digit number here rather than
+    // trusting form/CSV input. For example, "14" becomes "SL- 0014".
     final String formattedSlNo = data.formattedSlNo;
     if (formattedSlNo.isNotEmpty) {
       _drawAt(g, formattedSlNo, serifMeta, brushBlack, slX, ySl,

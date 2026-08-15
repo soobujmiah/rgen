@@ -208,10 +208,13 @@ void main() {
             slNo: value,
           );
 
-      expect(modelWith('13').formattedSlNo, 'SL- 13');
-      expect(modelWith('SL-13').formattedSlNo, 'SL- 13');
-      expect(modelWith('SL- 13').formattedSlNo, 'SL- 13');
-      expect(modelWith('sl - 13').formattedSlNo, 'SL- 13');
+      expect(modelWith('1').formattedSlNo, 'SL- 0001');
+      expect(modelWith('14').formattedSlNo, 'SL- 0014');
+      expect(modelWith('0014').formattedSlNo, 'SL- 0014');
+      expect(modelWith('SL-14').formattedSlNo, 'SL- 0014');
+      expect(modelWith('SL- 0014').formattedSlNo, 'SL- 0014');
+      expect(modelWith('sl - 14').formattedSlNo, 'SL- 0014');
+      expect(modelWith('2024/14').formattedSlNo, 'SL- 2024/14');
       expect(modelWith('').formattedSlNo, isEmpty);
     });
 

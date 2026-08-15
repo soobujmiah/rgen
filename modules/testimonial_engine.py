@@ -465,17 +465,22 @@ def _draw_line_words(c, x_start, x_end, y_top_down, words, size, colour, justify
 # Main generator
 # --------------------------------------------------------------------
 def format_sl_no(value):
-    """Return a non-blank serial in the canonical ``SL- 13`` form.
+    """Return a non-blank serial in canonical four-digit form.
 
     Forms and spreadsheets commonly provide only the number. Existing
     ``SL-`` prefixes are accepted and normalised so the label is never
-    missing or duplicated.
+    missing or duplicated. Numeric serials are padded to four digits:
+    ``1`` becomes ``SL- 0001`` and ``14`` becomes ``SL- 0014``.
     """
     raw = str(value or "").strip()
     if not raw:
         return ""
     serial = re.sub(r"^SL\s*-\s*", "", raw, flags=re.IGNORECASE).strip()
-    return f"SL- {serial}" if serial else ""
+    if not serial:
+        return ""
+    if serial.isdigit():
+        serial = serial.zfill(4)
+    return f"SL- {serial}"
 
 
 def generate_testimonial(data, output_path, template_path=TEMPLATE_PDF):
@@ -515,8 +520,8 @@ def generate_testimonial(data, output_path, template_path=TEMPLATE_PDF):
     _draw_centered(c, Y_TAGLINE, INSTITUTE_TAGLINE, FONT_SERIF_BOLD, SIZE_TAGLINE, CYAN_HEADER)
 
     # ---------------- SL no (left, above Ref#) ----------------
-    # Add/normalise the label at the rendering boundary. A form or CSV
-    # value of "13" must appear as "SL- 13", never as a bare number.
+    # Add/normalise the label and four-digit number at the rendering
+    # boundary. A form or CSV value of "14" becomes "SL- 0014".
     sl_no = format_sl_no(values.get("sl_no", ""))
     if sl_no:
         c.setFont(FONT_SERIF, SIZE_META)
