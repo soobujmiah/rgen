@@ -17,16 +17,16 @@ def flutterVersionName = localProperties.getProperty('flutter.versionName') ?: '
 
 android {
     namespace "com.soobujmiah.rgen"
-    compileSdk = 35
+    compileSdk = 36
     ndkVersion flutter.ndkVersion
 
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_1_8
-        targetCompatibility JavaVersion.VERSION_1_8
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
     }
 
     kotlinOptions {
-        jvmTarget = '1.8'
+        jvmTarget = '17'
     }
 
     sourceSets {
@@ -35,8 +35,10 @@ android {
 
     defaultConfig {
         applicationId "com.soobujmiah.rgen"
-        minSdk = 21
-        targetSdk = 35
+        // RGEN Pro's offline document scanner uses CameraX + native C++
+        // perspective correction and therefore requires Android 7.0+.
+        minSdk = 24
+        targetSdk = 36
         versionCode flutterVersionCode.toInteger()
         versionName flutterVersionName
         multiDexEnabled true

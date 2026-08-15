@@ -1,10 +1,10 @@
 name: rgen_app
-description: "RGEN - Unified Document Generator Native Android App"
+description: "RGEN Pro - Offline precision document and custom template studio"
 publish_to: "none"
-version: 1.0.2+3
+version: 2.0.0+4
 
 environment:
-  sdk: ">=3.0.0 <4.0.0"
+  sdk: ">=3.8.0 <4.0.0"
 
 dependencies:
   flutter:
@@ -21,6 +21,15 @@ dependencies:
   permission_handler: ^11.3.1
   open_filex: ^4.4.0
   image: ^4.2.0
+
+  # RGEN Pro Custom Template Studio
+  archive: ^3.6.1
+  excel: ^4.0.6
+  barcode: ^2.2.9
+  barcode_image: ^2.0.3
+  cryptography: ^2.9.0
+  flutter_tesseract_ocr: ^0.4.31
+  flutter_better_scanner: ^1.0.2
 
 dev_dependencies:
   flutter_test:
@@ -49,7 +58,11 @@ flutter:
     - assets/fonts/NotoSans-Bold.ttf
     - assets/fonts/NotoSans-Italic.ttf
     - assets/fonts/NotoSans-BoldItalic.ttf
+    - assets/fonts/NotoSansBengali-Regular.ttf
+    - assets/fonts/NotoSansBengali-Bold.ttf
     - assets/fonts/Lucida-Regular.ttf
     - assets/fonts/Lucida-Bold.ttf
     - assets/fonts/RGENCalligraphy-Regular.ttf
     - assets/fonts/RGENCalligraphy-Bold.ttf
+    - assets/tessdata_config.json
+    - assets/tessdata/

@@ -4,6 +4,7 @@ import 'routine_form.dart';
 import 'bulk_csv_screen.dart';
 import 'testimonial_form.dart';
 import 'bulk_testimonial_screen.dart';
+import 'custom_template_home.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -12,15 +13,27 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('RGEN Document Studio'),
+        title: const Text('RGEN Pro'),
         centerTitle: true,
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           _buildHeroCard(context),
+          const SizedBox(height: 16),
+          _buildActionCard(
+            context: context,
+            title: 'Custom Template Studio — PRO',
+            subtitle: 'Import PDF/images, scan, OCR, design fields and generate CSV/XLSX batches',
+            icon: Icons.dashboard_customize_outlined,
+            color: Colors.deepPurple.shade700,
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (context) => const CustomTemplateHomeScreen()),
+            ),
+          ),
           const SizedBox(height: 20),
-          const Text('Select Tool', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          const Text('Official Generators', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
           const SizedBox(height: 12),
           _buildActionCard(
             context: context,
@@ -128,14 +141,14 @@ class HomeScreen extends StatelessWidget {
                 Icon(Icons.verified_outlined, color: Colors.white, size: 28),
                 SizedBox(width: 8),
                 Text(
-                  'RGEN Studio',
+                  'RGEN Pro',
                   style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
                 ),
               ],
             ),
             SizedBox(height: 8),
             Text(
-              'Govt. of the People\'s Republic of Bangladesh\nHigh-Precision PDF Document Studio',
+              'Professional Offline Document Studio\nVector PDF • Custom Templates • বাংলা OCR • Batch Automation',
               style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.3),
             ),
           ],

@@ -1,0 +1,78 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:csv/csv.dart';
+import 'package:excel/excel.dart';
+
+/// Reads CSV and XLSX records for custom-template batch generation.
+class StudioDataService {
+  static Future<List<Map<String, String>>> readRows(String path) async {
+    final lower = path.toLowerCase();
+    if (lower.endsWith('.xlsx')) return _readXlsx(path);
+    return _readCsv(path);
+  }
+
+  static Future<List<Map<String, String>>> _readCsv(String path) async {
+    final content = await File(path).readAsString(encoding: utf8);
+    final rows = const CsvToListConverter(
+      shouldParseNumbers: false,
+    ).convert(content);
+    if (rows.isEmpty) return [];
+    final headers = rows.first.map((v) => _header(v.toString())).toList();
+    return _maps(
+      headers,
+      rows.skip(1).map((row) => row.map((e) => e.toString()).toList()),
+    );
+  }
+
+  static Future<List<Map<String, String>>> _readXlsx(String path) async {
+    final workbook = Excel.decodeBytes(await File(path).readAsBytes());
+    if (workbook.tables.isEmpty) return [];
+    final sheet = workbook.tables.values.first;
+    if (sheet.rows.isEmpty) return [];
+    final rows = sheet.rows
+        .map((row) => row.map((cell) => _cellText(cell?.value)).toList())
+        .toList();
+    final headers = rows.first.map(_header).toList();
+    return _maps(headers, rows.skip(1));
+  }
+
+  static String _cellText(CellValue? value) => switch (value) {
+    null => '',
+    TextCellValue() => value.value.toString(),
+    FormulaCellValue() => value.formula.toString(),
+    IntCellValue() => value.value.toString(),
+    DoubleCellValue() => value.value.toString(),
+    BoolCellValue() => value.value ? 'true' : 'false',
+    DateCellValue() =>
+      value.asDateTimeLocal().toIso8601String().split('T').first,
+    DateTimeCellValue() => value.asDateTimeLocal().toIso8601String(),
+    TimeCellValue() => value.asDuration().toString(),
+  };
+
+  static String _header(String value) => value
+      .replaceAll('\uFEFF', '')
+      .trim()
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^a-z0-9_]+'), '_')
+      .replaceAll(RegExp(r'^_+|_+$'), '');
+
+  static List<Map<String, String>> _maps(
+    List<String> headers,
+    Iterable<List<String>> rows,
+  ) {
+    final output = <Map<String, String>>[];
+    for (final row in rows) {
+      final mapped = <String, String>{};
+      var hasValue = false;
+      for (var i = 0; i < headers.length; i++) {
+        if (headers[i].isEmpty) continue;
+        final value = i < row.length ? row[i].trim() : '';
+        mapped[headers[i]] = value;
+        hasValue |= value.isNotEmpty;
+      }
+      if (hasValue) output.add(mapped);
+    }
+    return output;
+  }
+}

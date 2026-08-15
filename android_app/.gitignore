@@ -37,6 +37,10 @@ app.*.symbols
 # Obfuscation related
 app.*.map.json
 
+# Android local/generated files
+/android/local.properties
+/android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
+
 # Android Studio will place build artifacts here
 /android/app/debug
 /android/app/profile

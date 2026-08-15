@@ -17,12 +17,12 @@ class RgenApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'RGEN Document Studio',
+      title: 'RGEN Pro',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF0070C0),
+          seedColor: const Color(0xFF4527A0),
           brightness: Brightness.light,
         ),
         appBarTheme: const AppBarTheme(
@@ -33,7 +33,7 @@ class RgenApp extends StatelessWidget {
       darkTheme: ThemeData(
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF0070C0),
+          seedColor: const Color(0xFF4527A0),
           brightness: Brightness.dark,
         ),
       ),
