@@ -194,7 +194,7 @@ class TestimonialBatchTests(_SilentBatchBase):
         import pypdf
 
         text = pypdf.PdfReader(os.path.join(self.out, pdfs[0])).pages[0].extract_text()
-        self.assertIn("SL-0001", text)  # blank SL column auto-numbers
+        self.assertIn("SL- 0001", text)  # blank SL column auto-numbers
 
     def test_minimal_csv_with_name_only_still_renders(self):
         csv_path = self.write_csv("min.csv", CSV_COLUMNS, [["Only Name"] + [""] * 13])

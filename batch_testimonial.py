@@ -179,10 +179,10 @@ def run_batch_mode(csv_path=None, image_format=None, dpi=None):
             continue
 
         # Auto-number the SL field when the CSV leaves it blank, so a
-        # batch comes out as SL-0001, SL-0002, ... An explicit value in
+        # batch comes out as SL- 0001, SL- 0002, ... An explicit value in
         # the spreadsheet always wins.
         if not clean.get("sl_no"):
-            clean["sl_no"] = f"SL-{idx:04d}"
+            clean["sl_no"] = f"SL- {idx:04d}"
 
         base = safe_filename(name)
         filename = f"{idx:03d}_{base[:-4]}_{roll}.pdf" if roll else f"{idx:03d}_{base}"
