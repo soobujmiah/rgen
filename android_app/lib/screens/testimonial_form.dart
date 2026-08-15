@@ -204,7 +204,7 @@ class _TestimonialFormScreenState extends State<TestimonialFormScreen> {
                   _field(_courseDurationController, 'Course Duration',
                       hint: 'e.g. Two (02) years', required: true),
                   _field(_slNoController, 'Serial No (SL)',
-                      hint: 'e.g. SL-0001 - leave blank to hide the line'),
+                      hint: 'e.g. 13 (prints as SL- 13) - leave blank to hide'),
 
                   const SizedBox(height: 24),
                   FilledButton.icon(

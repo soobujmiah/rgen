@@ -25,11 +25,11 @@ Design notes
   which alternates Lucida Calligraphy Regular for prose and Bold for
   the student's data.
 
-Editable fields (13)
+Editable fields (14)
 --------------------
     name, sd_of, vill, po, ps, dist, held_on,
     issue_date, registration_no, roll, session,
-    ref_no, course_duration
+    ref_no, course_duration, sl_no
 
 Public API
 ----------
@@ -42,6 +42,7 @@ Public API
 
 import contextlib
 import os
+import re
 import shutil
 import warnings
 
@@ -463,6 +464,20 @@ def _draw_line_words(c, x_start, x_end, y_top_down, words, size, colour, justify
 # --------------------------------------------------------------------
 # Main generator
 # --------------------------------------------------------------------
+def format_sl_no(value):
+    """Return a non-blank serial in the canonical ``SL- 13`` form.
+
+    Forms and spreadsheets commonly provide only the number. Existing
+    ``SL-`` prefixes are accepted and normalised so the label is never
+    missing or duplicated.
+    """
+    raw = str(value or "").strip()
+    if not raw:
+        return ""
+    serial = re.sub(r"^SL\s*-\s*", "", raw, flags=re.IGNORECASE).strip()
+    return f"SL- {serial}" if serial else ""
+
+
 def generate_testimonial(data, output_path, template_path=TEMPLATE_PDF):
     """
     Render a Testimonial PDF.
@@ -500,7 +515,9 @@ def generate_testimonial(data, output_path, template_path=TEMPLATE_PDF):
     _draw_centered(c, Y_TAGLINE, INSTITUTE_TAGLINE, FONT_SERIF_BOLD, SIZE_TAGLINE, CYAN_HEADER)
 
     # ---------------- SL no (left, above Ref#) ----------------
-    sl_no = values.get("sl_no", "").strip()
+    # Add/normalise the label at the rendering boundary. A form or CSV
+    # value of "13" must appear as "SL- 13", never as a bare number.
+    sl_no = format_sl_no(values.get("sl_no", ""))
     if sl_no:
         c.setFont(FONT_SERIF, SIZE_META)
         c.setFillColor(BLACK)

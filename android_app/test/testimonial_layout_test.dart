@@ -195,6 +195,26 @@ void main() {
       expect(TestimonialModel.csvColumns, contains('sl_no'));
     });
 
+    test('always adds and normalises the SL label before rendering', () {
+      TestimonialModel modelWith(String value) => TestimonialModel(
+            name: 'Jubair Hasan',
+            sdOf: 'Muhammad Zakaria',
+            vill: 'Kudabo',
+            po: 'Pubail',
+            ps: 'Gazipur Sadar',
+            dist: 'Gazipur',
+            registrationNo: '11503',
+            roll: '24901721',
+            slNo: value,
+          );
+
+      expect(modelWith('13').formattedSlNo, 'SL- 13');
+      expect(modelWith('SL-13').formattedSlNo, 'SL- 13');
+      expect(modelWith('SL- 13').formattedSlNo, 'SL- 13');
+      expect(modelWith('sl - 13').formattedSlNo, 'SL- 13');
+      expect(modelWith('').formattedSlNo, isEmpty);
+    });
+
     test('missing keys fall back to defaults', () {
       final sparse = TestimonialModel.fromMap({'name': 'X'});
 

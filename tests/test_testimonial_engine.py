@@ -16,6 +16,7 @@ from modules.testimonial_engine import (
     RIGHT_EDGE,
     TEMPLATE_PDF,
     calligraphy_source,
+    format_sl_no,
     generate_testimonial,
     safe_filename,
 )
@@ -71,6 +72,17 @@ class TestimonialEngineTests(unittest.TestCase):
         text = self.extract_text(path)
         self.assertIn("OCTOBER-2025", text)  # default held_on
         self.assertIn("2023-2024", text)  # default session
+
+    def test_sl_label_is_added_and_normalised(self):
+        for supplied in ("13", "SL-13", "SL- 13", "sl - 13"):
+            with self.subTest(supplied=supplied):
+                self.assertEqual(format_sl_no(supplied), "SL- 13")
+
+        self.assertEqual(format_sl_no(""), "")
+
+        data = dict(TESTIMONIAL, sl_no="13")
+        path = generate_testimonial(data, self.output_path("sl-prefix.pdf"))
+        self.assertIn("SL- 13", self.extract_text(path))
 
     def test_calligraphy_font_resolves_to_a_real_face(self):
         # Neither "fallback" (no calligraphic font at all) nor a crash.

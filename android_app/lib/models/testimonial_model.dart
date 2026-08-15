@@ -46,7 +46,11 @@ class TestimonialModel {
   /// Course length phrase woven into the body paragraph.
   String courseDuration;
 
-  /// Serial number printed top-left above the Ref# line, e.g. `SL-0001`.
+  /// Serial number printed top-left above the Ref# line.
+  ///
+  /// The stored value may be just the number (for example `13`) or may
+  /// already contain the label (`SL-13` / `SL- 13`). [formattedSlNo]
+  /// normalises every non-blank value to `SL- 13` before it is rendered.
   /// Blank hides the line entirely; bulk mode auto-fills it.
   String slNo;
 
@@ -98,6 +102,22 @@ class TestimonialModel {
       courseDuration: pick('course_duration', defaultCourseDuration),
       slNo: pick('sl_no'),
     );
+  }
+
+  /// Serial number exactly as it must appear on the generated PDF.
+  ///
+  /// Users commonly type only the number into a form or CSV. Keeping the
+  /// label here, at the rendering boundary, prevents a raw value such as
+  /// `13` from reaching the document. Existing labelled forms are accepted
+  /// and normalised, so the prefix is never duplicated.
+  String get formattedSlNo {
+    final raw = slNo.trim();
+    if (raw.isEmpty) return '';
+
+    final serial = raw
+        .replaceFirst(RegExp(r'^SL\s*-\s*', caseSensitive: false), '')
+        .trim();
+    return serial.isEmpty ? '' : 'SL- $serial';
   }
 
   Map<String, String> toMap() => {

@@ -113,10 +113,11 @@ class _BulkTestimonialScreenState extends State<BulkTestimonialScreen> {
 
       try {
         // Auto-number the SL field when the CSV leaves it blank, so a
-        // batch comes out as SL-0001, SL-0002, ... An explicit value in
-        // the spreadsheet always wins.
+        // batch comes out as SL- 0001, SL- 0002, ... An explicit value in
+        // the spreadsheet always wins. The PDF service supplies/normalises
+        // the "SL- " label even when the CSV contains only a number.
         if (student.slNo.trim().isEmpty) {
-          student.slNo = 'SL-${(i + 1).toString().padLeft(4, '0')}';
+          student.slNo = (i + 1).toString().padLeft(4, '0');
         }
 
         final bytes = await TestimonialPdfService.generatePdf(student);

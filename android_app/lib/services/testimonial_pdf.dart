@@ -252,8 +252,11 @@ class TestimonialPdfService {
         serifAscentRatio);
 
     // ---------------- SL no (above Ref#) ----------------
-    if (data.slNo.trim().isNotEmpty) {
-      _drawAt(g, data.slNo.trim(), serifMeta, brushBlack, slX, ySl,
+    // Always render the label here rather than trusting form/CSV input to
+    // include it. For example, a stored value of "13" becomes "SL- 13".
+    final String formattedSlNo = data.formattedSlNo;
+    if (formattedSlNo.isNotEmpty) {
+      _drawAt(g, formattedSlNo, serifMeta, brushBlack, slX, ySl,
           serifAscentRatio, 200);
     }
 
