@@ -204,16 +204,14 @@ class CustomTemplateStore {
       await target.parent.create(recursive: true);
       await target.writeAsBytes(bytes, flush: true);
 
-      // Use the scan's own aspect ratio while keeping A4's long edge. No
-      // resampling occurs here; only the PDF page coordinate system is set.
-      final portrait = decoded.height >= decoded.width;
-      final longEdge = 841.89;
-      final width = portrait
-          ? longEdge * decoded.width / decoded.height
-          : longEdge;
-      final height = portrait
-          ? longEdge
-          : longEdge * decoded.height / decoded.width;
+      // FIX: Keep all image pages as standard A4 (595.28x841.89 portrait)
+      // to avoid odd aspect ratio jumps when navigating pages.
+      // Image itself is drawn with contain (centered, aspect preserved)
+      // in both editor preview and final PDF, so no stretch.
+      // Previously we set page size to match image aspect using longEdge,
+      // which caused canvas size to jump between portrait/landscape images.
+      const width = 595.28;
+      const height = 841.89;
       template.pages.add(
         StudioPage(
           id: 'page_${i + 1}',
