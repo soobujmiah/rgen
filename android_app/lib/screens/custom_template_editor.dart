@@ -912,16 +912,19 @@ class _CustomTemplateEditorScreenState
         decoration: BoxDecoration(
           color: Colors.white,
           boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 8)],
-          image: preview.isNotEmpty && File(preview).existsSync()
-              ? DecorationImage(
-                  image: FileImage(File(preview)),
-                  fit: BoxFit.fill,
-                )
-              : null,
         ),
         child: Stack(
           clipBehavior: Clip.hardEdge,
           children: [
+            // Background — use contain to avoid stretched aspect ratio
+            if (preview.isNotEmpty && File(preview).existsSync())
+              Positioned.fill(
+                child: Image.file(
+                  File(preview),
+                  fit: BoxFit.contain,
+                  alignment: Alignment.center,
+                ),
+              ),
             if (preview.isEmpty &&
                 page.backgroundType == StudioBackgroundType.pdf)
               const Center(

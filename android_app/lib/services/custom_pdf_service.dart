@@ -59,10 +59,26 @@ class CustomPdfService {
             definition.backgroundPath.isNotEmpty) {
           final path = template.resolvePath(definition.backgroundPath);
           if (await File(path).exists()) {
-            page.graphics.drawImage(
-              PdfBitmap(await File(path).readAsBytes()),
-              pageRect,
-            );
+            final bytes = await File(path).readAsBytes();
+            final decoded = img.decodeImage(bytes);
+            if (decoded != null && decoded.width > 0 && decoded.height > 0) {
+              // Preserve aspect ratio (contain) centered — fixes stretched pages
+              final scale = math.min(
+                pageRect.width / decoded.width,
+                pageRect.height / decoded.height,
+              );
+              final w = decoded.width * scale;
+              final h = decoded.height * scale;
+              final containRect = Rect.fromLTWH(
+                pageRect.left + (pageRect.width - w) / 2,
+                pageRect.top + (pageRect.height - h) / 2,
+                w,
+                h,
+              );
+              page.graphics.drawImage(PdfBitmap(bytes), containRect);
+            } else {
+              page.graphics.drawImage(PdfBitmap(bytes), pageRect);
+            }
           }
         }
 
