@@ -50,19 +50,42 @@ flutter:
     - assets/images/sig_uhfpo.png
     - assets/images/testimonial_border.png
     - assets/images/rcpi_seal.png
-    - assets/fonts/NotoSerif-Regular.ttf
-    - assets/fonts/NotoSerif-Bold.ttf
-    - assets/fonts/NotoSerif-Italic.ttf
-    - assets/fonts/NotoSerif-BoldItalic.ttf
-    - assets/fonts/NotoSans-Regular.ttf
-    - assets/fonts/NotoSans-Bold.ttf
-    - assets/fonts/NotoSans-Italic.ttf
-    - assets/fonts/NotoSans-BoldItalic.ttf
-    - assets/fonts/NotoSansBengali-Regular.ttf
-    - assets/fonts/NotoSansBengali-Bold.ttf
-    - assets/fonts/Lucida-Regular.ttf
-    - assets/fonts/Lucida-Bold.ttf
-    - assets/fonts/RGENCalligraphy-Regular.ttf
-    - assets/fonts/RGENCalligraphy-Bold.ttf
     - assets/tessdata_config.json
     - assets/tessdata/
+
+  fonts:
+    - family: NotoSans
+      fonts:
+        - asset: assets/fonts/NotoSans-Regular.ttf
+        - asset: assets/fonts/NotoSans-Italic.ttf
+          style: italic
+        - asset: assets/fonts/NotoSans-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/NotoSans-BoldItalic.ttf
+          weight: 700
+          style: italic
+    - family: NotoSerif
+      fonts:
+        - asset: assets/fonts/NotoSerif-Regular.ttf
+        - asset: assets/fonts/NotoSerif-Italic.ttf
+          style: italic
+        - asset: assets/fonts/NotoSerif-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/NotoSerif-BoldItalic.ttf
+          weight: 700
+          style: italic
+    - family: NotoSansBengali
+      fonts:
+        - asset: assets/fonts/NotoSansBengali-Regular.ttf
+        - asset: assets/fonts/NotoSansBengali-Bold.ttf
+          weight: 700
+    - family: RGENCalligraphy
+      fonts:
+        - asset: assets/fonts/RGENCalligraphy-Regular.ttf
+        - asset: assets/fonts/RGENCalligraphy-Bold.ttf
+          weight: 700
+    - family: Lucida
+      fonts:
+        - asset: assets/fonts/Lucida-Regular.ttf
+        - asset: assets/fonts/Lucida-Bold.ttf
+          weight: 700

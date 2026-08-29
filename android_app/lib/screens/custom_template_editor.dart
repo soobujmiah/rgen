@@ -38,6 +38,8 @@ class _CustomTemplateEditorScreenState
   bool dirty = false;
   final undoStack = <String>[];
   final redoStack = <String>[];
+  final Set<String> _loadedCustomFonts = {};
+  final Map<String, String> _customFontFamilyMap = {};
 
   StudioPage get page => template.pages[pageIndex];
 
@@ -53,6 +55,36 @@ class _CustomTemplateEditorScreenState
   void initState() {
     super.initState();
     template = widget.template.copy();
+    _preloadCustomFonts();
+  }
+
+  Future<void> _preloadCustomFonts() async {
+    for (final page in template.pages) {
+      for (final e in page.elements) {
+        if (e.fontFamily == 'custom' && e.fontPath.isNotEmpty) {
+          await _loadCustomFont(e);
+        }
+      }
+    }
+  }
+
+  Future<void> _loadCustomFont(StudioElement e) async {
+    final path = template.resolvePath(e.fontPath);
+    if (_loadedCustomFonts.contains(path)) return;
+    try {
+      final file = File(path);
+      if (!await file.exists()) return;
+      final bytes = await file.readAsBytes();
+      final familyName = 'Custom_${e.fontPath.hashCode}';
+      final loader = FontLoader(familyName);
+      loader.addFont(Future.value(ByteData.view(bytes.buffer)));
+      await loader.load();
+      _loadedCustomFonts.add(path);
+      _customFontFamilyMap[e.fontPath] = familyName;
+      if (mounted) setState(() {});
+    } catch (_) {
+      // Fallback to NotoSans if custom font fails
+    }
   }
 
   @override
@@ -325,45 +357,63 @@ class _CustomTemplateEditorScreenState
   }
 
   Future<void> _addImagePage() async {
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['png', 'jpg', 'jpeg', 'webp'],
-    );
-    final path = result?.files.single.path;
-    if (path == null) return;
-    final bytes = await File(path).readAsBytes();
-    final decoded = img.decodeImage(bytes);
-    if (decoded == null) {
-      _message('Unsupported image.');
-      return;
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['png', 'jpg', 'jpeg', 'webp'],
+        withData: true,
+      );
+      if (result == null) return;
+      String? path = result.files.single.path;
+      Uint8List? bytes;
+      if (path != null) {
+        bytes = await File(path).readAsBytes();
+      } else if (result.files.single.bytes != null) {
+        bytes = result.files.single.bytes!;
+        // save temp
+        final tempDir = await store.root;
+        path = '${tempDir.path}/temp_img_${DateTime.now().millisecondsSinceEpoch}_${result.files.single.name}';
+        await File(path).writeAsBytes(bytes);
+      }
+      if (path == null || bytes == null) {
+        _message('Could not read image. Try again.');
+        return;
+      }
+      final decoded = img.decodeImage(bytes);
+      if (decoded == null) {
+        _message('Unsupported image format. Use PNG, JPG, or WEBP.');
+        return;
+      }
+      _checkpoint();
+      final relative = await store.importAsset(
+        template,
+        path,
+        folder: 'background',
+      );
+      final portrait = decoded.height >= decoded.width;
+      const longEdge = 841.89;
+      final width = portrait
+          ? longEdge * decoded.width / decoded.height
+          : longEdge;
+      final height = portrait
+          ? longEdge
+          : longEdge * decoded.height / decoded.width;
+      template.pages.add(
+        StudioPage(
+          id: 'page_${template.pages.length + 1}_${DateTime.now().millisecondsSinceEpoch}',
+          backgroundType: StudioBackgroundType.image,
+          backgroundPath: relative,
+          previewPath: relative,
+          widthPoints: width,
+          heightPoints: height,
+        ),
+      );
+      pageIndex = template.pages.length - 1;
+      selectedId = null;
+      setState(() {});
+    } catch (e) {
+      _message('Add image page failed: $e');
     }
-    _checkpoint();
-    final relative = await store.importAsset(
-      template,
-      path,
-      folder: 'background',
-    );
-    final portrait = decoded.height >= decoded.width;
-    const longEdge = 841.89;
-    final width = portrait
-        ? longEdge * decoded.width / decoded.height
-        : longEdge;
-    final height = portrait
-        ? longEdge
-        : longEdge * decoded.height / decoded.width;
-    template.pages.add(
-      StudioPage(
-        id: 'page_${template.pages.length + 1}_${DateTime.now().millisecondsSinceEpoch}',
-        backgroundType: StudioBackgroundType.image,
-        backgroundPath: relative,
-        previewPath: relative,
-        widthPoints: width,
-        heightPoints: height,
-      ),
-    );
-    pageIndex = template.pages.length - 1;
-    selectedId = null;
-    setState(() {});
   }
 
   void _addBlankPage() {
@@ -1013,9 +1063,31 @@ class _CustomTemplateEditorScreenState
     );
   }
 
+  String _resolveFontFamily(StudioElement e, String text) {
+    final hasBengali = RegExp(r'[\u0980-\u09FF]').hasMatch(text);
+    if (hasBengali && e.fontFamily != 'custom') return 'NotoSansBengali';
+    if (e.fontFamily == 'custom' && e.fontPath.isNotEmpty) {
+      final loaded = _customFontFamilyMap[e.fontPath];
+      if (loaded != null) return loaded;
+      // Trigger async load for next frame
+      _loadCustomFont(e);
+      // If text is Bengali but custom font failed, fallback to Bengali
+      if (hasBengali) return 'NotoSansBengali';
+      return 'NotoSans';
+    }
+    return switch (e.fontFamily) {
+      'serif' => 'NotoSerif',
+      'bengali' => 'NotoSansBengali',
+      'calligraphy' => 'RGENCalligraphy',
+      _ => 'NotoSans',
+    };
+  }
+
   Widget _elementPreview(StudioElement e, double canvasWidth) {
     if (e.type.isTextLike) {
       final scale = canvasWidth / page.widthPoints;
+      final displayText = e.sampleValue.isEmpty ? e.label : e.sampleValue;
+      final fontFamily = _resolveFontFamily(e, displayText);
       return Align(
         alignment: switch (e.alignment) {
           StudioTextAlignment.left => Alignment.centerLeft,
@@ -1024,7 +1096,7 @@ class _CustomTemplateEditorScreenState
           StudioTextAlignment.justify => Alignment.center,
         },
         child: Text(
-          e.sampleValue.isEmpty ? e.label : e.sampleValue,
+          displayText,
           maxLines: e.type == StudioElementType.multilineText ? null : 1,
           overflow: TextOverflow.clip,
           textAlign: switch (e.alignment) {
@@ -1034,6 +1106,7 @@ class _CustomTemplateEditorScreenState
             StudioTextAlignment.justify => TextAlign.justify,
           },
           style: TextStyle(
+            fontFamily: fontFamily,
             color: Color(e.colorArgb),
             fontSize: math.max(4, e.fontSize * scale),
             fontWeight: e.bold ? FontWeight.bold : FontWeight.normal,

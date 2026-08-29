@@ -105,6 +105,16 @@ class _StudioElementPropertiesSheetState
     e.serialSuffix = suffixController.text;
     e.serialStart = int.tryParse(startController.text) ?? 1;
     e.serialIncrement = int.tryParse(incrementController.text) ?? 1;
+
+    // Auto-detect Bangla: if user typed Bangla characters, switch to Bengali font
+    // unless they explicitly chose a custom font. This fixes the reported
+    // "Bangla font is not editable" issue where text was typed but font stayed sans.
+    final combinedText = '${e.defaultValue} ${e.pattern} ${e.label}';
+    final hasBengali = RegExp(r'[\u0980-\u09FF]').hasMatch(combinedText);
+    if (hasBengali && e.fontFamily != 'custom' && e.fontFamily != 'bengali') {
+      e.fontFamily = 'bengali';
+    }
+
     e.clampGeometry();
   }
 

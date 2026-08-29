@@ -70,17 +70,47 @@ class _CustomTemplateHomeScreenState extends State<CustomTemplateHomeScreen> {
   }
 
   Future<void> _importBackground() async {
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['pdf', 'png', 'jpg', 'jpeg', 'webp'],
-      allowMultiple: true,
-    );
-    final paths =
-        result?.files.map((f) => f.path).whereType<String>().toList() ?? [];
-    if (paths.isEmpty) return;
-    final name = await _askName();
-    if (name == null) return;
-    await _create(() => store.createFromPaths(name, paths));
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['pdf', 'png', 'jpg', 'jpeg', 'webp'],
+        allowMultiple: true,
+        withData: false,
+      );
+      if (result == null) return;
+      // Handle both path and bytes cases (Android 13+ may give null path but bytes)
+      final paths = <String>[];
+      for (final file in result.files) {
+        if (file.path != null && file.path!.isNotEmpty) {
+          paths.add(file.path!);
+        } else if (file.bytes != null) {
+          // Save bytes to temp file for import
+          final tempDir = await store.root;
+          final tempPath = '${tempDir.path}/temp_${DateTime.now().millisecondsSinceEpoch}_${file.name}';
+          await File(tempPath).writeAsBytes(file.bytes!);
+          paths.add(tempPath);
+        }
+      }
+      if (paths.isEmpty) {
+        _message('No files selected or could not read files. Try again.');
+        return;
+      }
+      // Validate: don't mix PDF and images
+      final pdfCount = paths.where((p) => p.toLowerCase().endsWith('.pdf')).length;
+      if (pdfCount > 0 && pdfCount != paths.length) {
+        _message('Please import either one PDF or one/more images — not both together. Select again.');
+        return;
+      }
+      if (pdfCount > 1) {
+        _message('Please import only one PDF at a time. For multiple pages, use a multi-page PDF or import images.');
+        return;
+      }
+      final name = await _askName();
+      if (name == null) return;
+      await _create(() => store.createFromPaths(name, paths));
+    } catch (e) {
+      _message('Import failed: $e');
+    }
   }
 
   Future<void> _scan() async {
