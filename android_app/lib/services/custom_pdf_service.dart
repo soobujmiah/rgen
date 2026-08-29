@@ -40,7 +40,6 @@ class CustomPdfService {
           definition.heightPoints,
         );
 
-        // User request: hide background picture (picture na thake) — true editable mode
         final shouldDrawBackground = !definition.hideBackground;
 
         if (shouldDrawBackground) {
@@ -105,7 +104,6 @@ class CustomPdfService {
           }
         }
 
-        // Hide original text with white cover — makes editable look exactly like source, no double layer
         if (definition.hideOriginalText && shouldDrawBackground) {
           for (final element in definition.elements) {
             if (element.type.isTextLike) {
