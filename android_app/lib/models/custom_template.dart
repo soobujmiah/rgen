@@ -351,6 +351,9 @@ class StudioPage {
   double widthPoints;
   double heightPoints;
   List<StudioElement> elements;
+  bool hideBackground;
+  bool hideOriginalText;
+  double backgroundOpacity;
 
   StudioPage({
     required this.id,
@@ -361,6 +364,9 @@ class StudioPage {
     this.widthPoints = 595.28,
     this.heightPoints = 841.89,
     List<StudioElement>? elements,
+    this.hideBackground = false,
+    this.hideOriginalText = false,
+    this.backgroundOpacity = 1.0,
   }) : elements = elements ?? [];
 
   StudioPage copy() => StudioPage.fromJson(toJson());
@@ -374,6 +380,9 @@ class StudioPage {
     'widthPoints': widthPoints,
     'heightPoints': heightPoints,
     'elements': elements.map((e) => e.toJson()).toList(),
+    'hideBackground': hideBackground,
+    'hideOriginalText': hideOriginalText,
+    'backgroundOpacity': backgroundOpacity,
   };
 
   factory StudioPage.fromJson(Map<String, dynamic> json) {
@@ -396,6 +405,9 @@ class StudioPage {
             (e) => StudioElement.fromJson(Map<String, dynamic>.from(e as Map)),
           )
           .toList(),
+      hideBackground: json['hideBackground'] as bool? ?? false,
+      hideOriginalText: json['hideOriginalText'] as bool? ?? false,
+      backgroundOpacity: (json['backgroundOpacity'] as num?)?.toDouble() ?? 1.0,
     );
   }
 }
