@@ -1,13 +1,18 @@
 import 'package:flutter/material.dart';
 import 'certificate_form.dart';
 import 'routine_form.dart';
-import 'bulk_csv_screen.dart';
 import 'testimonial_form.dart';
-import 'bulk_testimonial_screen.dart';
 import 'custom_template_home.dart';
+import '../services/theme_service.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  final themeService = ThemeService();
 
   @override
   Widget build(BuildContext context) {
@@ -15,6 +20,28 @@ class HomeScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('RGEN Pro'),
         centerTitle: true,
+        actions: [
+          IconButton(
+            tooltip: 'Toggle Light/Dark/System',
+            icon: Icon(
+              themeService.mode == ThemeMode.light
+                  ? Icons.light_mode
+                  : themeService.mode == ThemeMode.dark
+                      ? Icons.dark_mode
+                      : Icons.brightness_auto,
+            ),
+            onPressed: () {
+              // Cycle: system -> light -> dark -> system
+              if (themeService.mode == ThemeMode.system) {
+                setState(() => themeService.setMode(ThemeMode.light));
+              } else if (themeService.mode == ThemeMode.light) {
+                setState(() => themeService.setMode(ThemeMode.dark));
+              } else {
+                setState(() => themeService.setMode(ThemeMode.system));
+              }
+            },
+          ),
+        ],
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
@@ -37,25 +64,13 @@ class HomeScreen extends StatelessWidget {
           const SizedBox(height: 12),
           _buildActionCard(
             context: context,
-            title: 'Internship Certificate',
-            subtitle: 'Generate single student certificate step-by-step',
+            title: 'Internship Certificate — Single & Bulk Inside',
+            subtitle: 'Single + Bulk CSV inside same form, select rows, merged PDF or separate',
             icon: Icons.school_outlined,
             color: Colors.blue.shade700,
             onTap: () => Navigator.push(
               context,
               MaterialPageRoute(builder: (context) => const CertificateFormScreen()),
-            ),
-          ),
-          const SizedBox(height: 12),
-          _buildActionCard(
-            context: context,
-            title: 'Bulk CSV Certificates',
-            subtitle: 'Generate 100+ certificates at once from CSV / Excel',
-            icon: Icons.groups_outlined,
-            color: Colors.teal.shade700,
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (context) => const BulkCsvScreen()),
             ),
           ),
           const SizedBox(height: 12),
@@ -73,25 +88,13 @@ class HomeScreen extends StatelessWidget {
           const SizedBox(height: 12),
           _buildActionCard(
             context: context,
-            title: 'Testimonial',
-            subtitle: 'Full editable RCPI testimonial with address & registration',
+            title: 'Testimonial — Single & Bulk Inside',
+            subtitle: 'Single + Bulk CSV inside same form, selectable, merged or separate PDFs',
             icon: Icons.workspace_premium_outlined,
             color: Colors.deepPurple.shade700,
             onTap: () => Navigator.push(
               context,
               MaterialPageRoute(builder: (context) => const TestimonialFormScreen()),
-            ),
-          ),
-          const SizedBox(height: 12),
-          _buildActionCard(
-            context: context,
-            title: 'Bulk CSV Testimonials',
-            subtitle: 'Generate 100+ testimonials at once from CSV / Excel',
-            icon: Icons.library_books_outlined,
-            color: Colors.orange.shade800,
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (context) => const BulkTestimonialScreen()),
             ),
           ),
           const SizedBox(height: 24),

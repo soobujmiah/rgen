@@ -204,10 +204,10 @@ class CustomTemplateStore {
       await target.parent.create(recursive: true);
       await target.writeAsBytes(bytes, flush: true);
 
-      // Use the scan's own aspect ratio while keeping A4's long edge. No
-      // resampling occurs here; only the PDF page coordinate system is set.
+      // Preserve original image ratio - landscape stays landscape, portrait stays portrait
+      // Use longEdge 841.89 (A4) to keep size reasonable but maintain aspect
       final portrait = decoded.height >= decoded.width;
-      final longEdge = 841.89;
+      const longEdge = 841.89;
       final width = portrait
           ? longEdge * decoded.width / decoded.height
           : longEdge;
