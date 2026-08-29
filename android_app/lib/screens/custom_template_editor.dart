@@ -10,6 +10,7 @@ import 'package:image/image.dart' as img;
 import '../models/custom_template.dart';
 import '../services/custom_pdf_service.dart';
 import '../services/custom_template_store.dart';
+import '../services/smart_editable_service.dart';
 import '../services/studio_ocr_service.dart';
 import '../widgets/studio_element_properties.dart';
 import 'custom_template_generate.dart';
@@ -177,17 +178,42 @@ class _CustomTemplateEditorScreenState
   }
 
   Future<void> _openProperties(StudioElement element) async {
+    // Save snapshot for undo before live editing
+    _checkpoint();
+    final originalIndex = page.elements.indexWhere((e) => e.id == element.id);
+    if (originalIndex < 0) return;
+
+    // Live update callback - updates document behind the 62% sheet
+    void onLive(StudioElement live) {
+      final idx = page.elements.indexWhere((e) => e.id == element.id);
+      if (idx >= 0) {
+        page.elements[idx] = live;
+        setState(() {});
+      }
+    }
+
     final updated = await showStudioElementProperties(
       context,
       element,
       importAsset: (path, folder) =>
           store.importAsset(template, path, folder: folder),
+      onLiveUpdate: onLive,
     );
-    if (updated == null) return;
-    _checkpoint();
+    if (updated == null) {
+      // User cancelled - restore from undo stack
+      if (undoStack.isNotEmpty) {
+        _restore(undoStack.removeLast());
+        redoStack.clear();
+      }
+      return;
+    }
     final index = page.elements.indexWhere((e) => e.id == element.id);
     if (index >= 0) page.elements[index] = updated;
     selectedId = updated.id;
+    // Load custom font if needed for preview
+    if (updated.fontFamily == 'custom' && updated.fontPath.isNotEmpty) {
+      await _loadCustomFont(updated);
+    }
     setState(() {});
   }
 
@@ -451,6 +477,168 @@ class _CustomTemplateEditorScreenState
     setState(() {});
   }
 
+  // True editable mode - makes existing PDF/image text editable INSIDE with same positions
+  Future<void> _smartMakeEditable() async {
+    var bgPath = page.backgroundPath.isNotEmpty
+        ? template.resolvePath(page.backgroundPath)
+        : '';
+    var previewPath = page.previewPath.isNotEmpty
+        ? template.resolvePath(page.previewPath)
+        : bgPath;
+
+    if (bgPath.isEmpty && previewPath.isEmpty) {
+      _message('No background PDF/image on this page to make editable.');
+      return;
+    }
+
+    final usePath = previewPath.isNotEmpty ? previewPath : bgPath;
+    if (!await File(usePath).exists()) {
+      _message('Background file not found for smart edit.');
+      return;
+    }
+
+    setState(() => busy = true);
+    try {
+      List<OcrEditableBlock> blocks = [];
+      if (page.backgroundType == StudioBackgroundType.pdf) {
+        try {
+          blocks = await SmartEditableService.extractFromPdf(
+            usePath,
+            page.sourcePageIndex,
+            page.widthPoints,
+            page.heightPoints,
+          );
+        } catch (_) {}
+      } else {
+        try {
+          blocks = await SmartEditableService.extractFromImage(
+            usePath,
+            page.widthPoints,
+            page.heightPoints,
+          );
+        } catch (_) {}
+      }
+      if (blocks.isEmpty) {
+        final text = await StudioOcrService.recognize(usePath);
+        final lines = StudioOcrService.usefulLines(text);
+        for (int i = 0; i < lines.length; i++) {
+          final txt = lines[i];
+          blocks.add(OcrEditableBlock(
+            text: txt,
+            x: 0.08,
+            y: (0.05 + i * 0.06).clamp(0.02, 0.9).toDouble(),
+            width: 0.84,
+            height: 0.05,
+            isBengali: RegExp(r'[\u0980-\u09FF]').hasMatch(txt),
+          ));
+        }
+      }
+
+      if (blocks.isEmpty) {
+        _message('No text detected.');
+        return;
+      }
+
+      _checkpoint();
+      page.elements.clear();
+      final newElements = SmartEditableService.blocksToElements(blocks);
+      page.elements.addAll(newElements);
+
+      if (page.backgroundType == StudioBackgroundType.image) {
+        page.hideBackground = true;
+      } else {
+        page.hideOriginalText = true;
+      }
+
+      setState(() {});
+      await _save(notify: false);
+      _message('True editable: ${newElements.length} fields at exact positions. Picture hidden / original covered — edit inside directly.');
+    } catch (e) {
+      _message('Smart editable failed: $e');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  void _toggleHideBackground() {
+    _checkpoint();
+    page.hideBackground = !page.hideBackground;
+    setState(() {});
+    _message(page.hideBackground ? 'Background hidden — only editable text will show in final PDF (picture removed).' : 'Background visible again.');
+  }
+
+  void _toggleHideOriginalText() {
+    _checkpoint();
+    page.hideOriginalText = !page.hideOriginalText;
+    setState(() {});
+    _message(page.hideOriginalText ? 'Original PDF text will be covered with white — editable text will look clean, same as source.' : 'Original PDF text visible again.');
+  }
+
+  void _showPageSettings() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Page Settings — true editable mode', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                  const SizedBox(height: 12),
+                  SwitchListTile(
+                    title: const Text('Hide background picture/PDF (picture na thake)'),
+                    subtitle: const Text('Final PDF will have only editable text, no original picture'),
+                    value: page.hideBackground,
+                    onChanged: (v) {
+                      _checkpoint();
+                      page.hideBackground = v;
+                      setSheet(() {});
+                      setState(() {});
+                    },
+                  ),
+                  SwitchListTile(
+                    title: const Text('Hide original text with white cover'),
+                    subtitle: const Text('Covers original PDF text so editable text looks exactly like source, no double layer'),
+                    value: page.hideOriginalText,
+                    onChanged: (v) {
+                      _checkpoint();
+                      page.hideOriginalText = v;
+                      setSheet(() {});
+                      setState(() {});
+                    },
+                  ),
+                  Slider(
+                    label: 'Background opacity ${ (page.backgroundOpacity*100).toStringAsFixed(0)}%',
+                    value: page.backgroundOpacity,
+                    min: 0,
+                    max: 1,
+                    divisions: 20,
+                    onChanged: (v) {
+                      setSheet(() => page.backgroundOpacity = v);
+                      setState(() {});
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  const Text('Tip: Use Smart Editable button to convert existing PDF text into editable fields at same positions. Then hide background if you want only text.', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: const Text('Close — preview behind updates'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<bool> _confirmLeave() async {
     if (!dirty) return true;
     final answer = await showDialog<String>(
@@ -613,6 +801,18 @@ class _CustomTemplateEditorScreenState
                       ),
                     );
                     break;
+                  case 'smart_editable':
+                    _smartMakeEditable();
+                    break;
+                  case 'page_settings':
+                    _showPageSettings();
+                    break;
+                  case 'hide_bg':
+                    _toggleHideBackground();
+                    break;
+                  case 'hide_text':
+                    _toggleHideOriginalText();
+                    break;
                   case 'ocr':
                     _runOcr();
                     break;
@@ -630,8 +830,8 @@ class _CustomTemplateEditorScreenState
                     break;
                 }
               },
-              itemBuilder: (_) => const [
-                PopupMenuItem(
+              itemBuilder: (_) => [
+                const PopupMenuItem(
                   value: 'generate',
                   child: ListTile(
                     leading: Icon(Icons.play_arrow),
@@ -639,35 +839,66 @@ class _CustomTemplateEditorScreenState
                   ),
                 ),
                 PopupMenuItem(
-                  value: 'ocr',
+                  value: 'smart_editable',
                   child: ListTile(
-                    leading: Icon(Icons.document_scanner),
-                    title: Text('OCR this page'),
+                    leading: const Icon(Icons.auto_fix_high, color: Colors.deepPurple),
+                    title: const Text('Smart Editable — make existing text editable inside', style: TextStyle(fontWeight: FontWeight.bold)),
+                    subtitle: const Text('Removes picture, converts PDF text to editable fields', style: TextStyle(fontSize: 10)),
                   ),
                 ),
                 PopupMenuItem(
+                  value: 'page_settings',
+                  child: ListTile(
+                    leading: const Icon(Icons.settings_outlined),
+                    title: Text('Page Settings — hide background / cover original text ${page.hideBackground ? "(BG hidden)" : ""}'),
+                  ),
+                ),
+                PopupMenuItem(
+                  value: 'hide_bg',
+                  child: ListTile(
+                    leading: Icon(page.hideBackground ? Icons.visibility_off : Icons.visibility, color: page.hideBackground ? Colors.red : null),
+                    title: Text(page.hideBackground ? 'Show background again' : 'Hide background picture (picture na thake)'),
+                  ),
+                ),
+                PopupMenuItem(
+                  value: 'hide_text',
+                  child: ListTile(
+                    leading: Icon(page.hideOriginalText ? Icons.text_fields : Icons.layers_clear),
+                    title: Text(page.hideOriginalText ? 'Show original text' : 'Hide original text with white cover'),
+                    subtitle: const Text('Makes editable look exactly like source, no double layer', style: TextStyle(fontSize: 10)),
+                  ),
+                ),
+                const PopupMenuDivider(),
+                const PopupMenuItem(
+                  value: 'ocr',
+                  child: ListTile(
+                    leading: Icon(Icons.document_scanner),
+                    title: Text('OCR this page — add as fields'),
+                  ),
+                ),
+                const PopupMenuItem(
                   value: 'layers',
                   child: ListTile(
                     leading: Icon(Icons.layers),
                     title: Text('Layers'),
                   ),
                 ),
-                PopupMenuDivider(),
-                PopupMenuItem(
+                const PopupMenuDivider(),
+                const PopupMenuItem(
                   value: 'image_page',
                   child: ListTile(
                     leading: Icon(Icons.add_photo_alternate),
                     title: Text('Add image page'),
                   ),
                 ),
-                PopupMenuItem(
+                const PopupMenuItem(
                   value: 'blank_page',
                   child: ListTile(
                     leading: Icon(Icons.note_add_outlined),
                     title: Text('Add blank page'),
                   ),
                 ),
-                PopupMenuItem(
+                const PopupMenuItem(
                   value: 'delete_page',
                   child: ListTile(
                     leading: Icon(Icons.delete_outline),
@@ -912,16 +1143,19 @@ class _CustomTemplateEditorScreenState
         decoration: BoxDecoration(
           color: Colors.white,
           boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 8)],
-          image: preview.isNotEmpty && File(preview).existsSync()
-              ? DecorationImage(
-                  image: FileImage(File(preview)),
-                  fit: BoxFit.fill,
-                )
-              : null,
         ),
         child: Stack(
           clipBehavior: Clip.hardEdge,
           children: [
+            // Background — use contain to avoid stretched aspect ratio
+            if (preview.isNotEmpty && File(preview).existsSync())
+              Positioned.fill(
+                child: Image.file(
+                  File(preview),
+                  fit: BoxFit.contain,
+                  alignment: Alignment.center,
+                ),
+              ),
             if (preview.isEmpty &&
                 page.backgroundType == StudioBackgroundType.pdf)
               const Center(

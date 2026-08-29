@@ -40,29 +40,87 @@ class CustomPdfService {
           definition.heightPoints,
         );
 
-        if (definition.backgroundType == StudioBackgroundType.pdf &&
-            definition.backgroundPath.isNotEmpty) {
-          final path = template.resolvePath(definition.backgroundPath);
-          final source = sourcePdfs[path] ??= PdfDocument(
-            inputBytes: await File(path).readAsBytes(),
-          );
-          if (definition.sourcePageIndex < source.pages.count) {
-            final background = source.pages[definition.sourcePageIndex]
-                .createTemplate();
-            page.graphics.drawPdfTemplate(
-              background,
-              Offset.zero,
-              pageRect.size,
+        // User request: hide background picture (picture na thake) — true editable mode
+        final shouldDrawBackground = !definition.hideBackground;
+
+        if (shouldDrawBackground) {
+          if (definition.backgroundType == StudioBackgroundType.pdf &&
+              definition.backgroundPath.isNotEmpty) {
+            final path = template.resolvePath(definition.backgroundPath);
+            final source = sourcePdfs[path] ??= PdfDocument(
+              inputBytes: await File(path).readAsBytes(),
             );
+            if (definition.sourcePageIndex < source.pages.count) {
+              final background = source.pages[definition.sourcePageIndex]
+                  .createTemplate();
+              if (definition.backgroundOpacity < 0.99) {
+                final state = page.graphics.save();
+                page.graphics.setTransparency(definition.backgroundOpacity);
+                page.graphics.drawPdfTemplate(
+                  background,
+                  Offset.zero,
+                  pageRect.size,
+                );
+                page.graphics.restore(state);
+              } else {
+                page.graphics.drawPdfTemplate(
+                  background,
+                  Offset.zero,
+                  pageRect.size,
+                );
+              }
+            }
+          } else if (definition.backgroundType ==
+                  StudioBackgroundType.image &&
+              definition.backgroundPath.isNotEmpty) {
+            final path = template.resolvePath(definition.backgroundPath);
+            if (await File(path).exists()) {
+              final bytes = await File(path).readAsBytes();
+              final decoded = img.decodeImage(bytes);
+              if (decoded != null && decoded.width > 0 && decoded.height > 0) {
+                final scale = math.min(
+                  pageRect.width / decoded.width,
+                  pageRect.height / decoded.height,
+                );
+                final w = decoded.width * scale;
+                final h = decoded.height * scale;
+                final containRect = Rect.fromLTWH(
+                  pageRect.left + (pageRect.width - w) / 2,
+                  pageRect.top + (pageRect.height - h) / 2,
+                  w,
+                  h,
+                );
+                if (definition.backgroundOpacity < 0.99) {
+                  final state = page.graphics.save();
+                  page.graphics.setTransparency(definition.backgroundOpacity);
+                  page.graphics.drawImage(PdfBitmap(bytes), containRect);
+                  page.graphics.restore(state);
+                } else {
+                  page.graphics.drawImage(PdfBitmap(bytes), containRect);
+                }
+              } else {
+                page.graphics.drawImage(PdfBitmap(bytes), pageRect);
+              }
+            }
           }
-        } else if (definition.backgroundType == StudioBackgroundType.image &&
-            definition.backgroundPath.isNotEmpty) {
-          final path = template.resolvePath(definition.backgroundPath);
-          if (await File(path).exists()) {
-            page.graphics.drawImage(
-              PdfBitmap(await File(path).readAsBytes()),
-              pageRect,
-            );
+        }
+
+        // Hide original text with white cover — makes editable look exactly like source, no double layer
+        if (definition.hideOriginalText && shouldDrawBackground) {
+          for (final element in definition.elements) {
+            if (element.type.isTextLike) {
+              final r = Rect.fromLTWH(
+                element.x * definition.widthPoints,
+                element.y * definition.heightPoints,
+                element.width * definition.widthPoints,
+                element.height * definition.heightPoints,
+              );
+              page.graphics.drawRectangle(
+                bounds: r,
+                brush: PdfSolidBrush(PdfColor(255, 255, 255)),
+                pen: PdfPen(PdfColor(255, 255, 255), width: 0),
+              );
+            }
           }
         }
 
