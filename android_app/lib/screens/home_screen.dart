@@ -1,13 +1,18 @@
 import 'package:flutter/material.dart';
 import 'certificate_form.dart';
 import 'routine_form.dart';
-import 'bulk_csv_screen.dart';
 import 'testimonial_form.dart';
-import 'bulk_testimonial_screen.dart';
 import 'custom_template_home.dart';
+import '../services/theme_service.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  final themeService = ThemeService();
 
   @override
   Widget build(BuildContext context) {
@@ -15,6 +20,24 @@ class HomeScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('RGEN Pro'),
         centerTitle: true,
+        actions: [
+          IconButton(
+            tooltip: 'Toggle Dark/Light',
+            icon: Icon(themeService.isDark ? Icons.light_mode : Icons.dark_mode),
+            onPressed: () {
+              setState(() => themeService.toggle());
+            },
+          ),
+          PopupMenuButton<ThemeMode>(
+            icon: const Icon(Icons.more_vert),
+            onSelected: (mode) => setState(() => themeService.setMode(mode)),
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: ThemeMode.light, child: ListTile(leading: Icon(Icons.light_mode), title: Text('Light'))),
+              PopupMenuItem(value: ThemeMode.dark, child: ListTile(leading: Icon(Icons.dark_mode), title: Text('Dark'))),
+              PopupMenuItem(value: ThemeMode.system, child: ListTile(leading: Icon(Icons.brightness_auto), title: Text('System'))),
+            ],
+          ),
+        ],
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
@@ -37,25 +60,13 @@ class HomeScreen extends StatelessWidget {
           const SizedBox(height: 12),
           _buildActionCard(
             context: context,
-            title: 'Internship Certificate',
-            subtitle: 'Generate single student certificate step-by-step',
+            title: 'Internship Certificate — Single & Bulk Inside',
+            subtitle: 'Single + Bulk CSV inside same form, select rows, merged PDF or separate',
             icon: Icons.school_outlined,
             color: Colors.blue.shade700,
             onTap: () => Navigator.push(
               context,
               MaterialPageRoute(builder: (context) => const CertificateFormScreen()),
-            ),
-          ),
-          const SizedBox(height: 12),
-          _buildActionCard(
-            context: context,
-            title: 'Bulk CSV Certificates',
-            subtitle: 'Generate 100+ certificates at once from CSV / Excel',
-            icon: Icons.groups_outlined,
-            color: Colors.teal.shade700,
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (context) => const BulkCsvScreen()),
             ),
           ),
           const SizedBox(height: 12),
@@ -73,25 +84,13 @@ class HomeScreen extends StatelessWidget {
           const SizedBox(height: 12),
           _buildActionCard(
             context: context,
-            title: 'Testimonial',
-            subtitle: 'Full editable RCPI testimonial with address & registration',
+            title: 'Testimonial — Single & Bulk Inside',
+            subtitle: 'Single + Bulk CSV inside same form, selectable, merged or separate PDFs',
             icon: Icons.workspace_premium_outlined,
             color: Colors.deepPurple.shade700,
             onTap: () => Navigator.push(
               context,
               MaterialPageRoute(builder: (context) => const TestimonialFormScreen()),
-            ),
-          ),
-          const SizedBox(height: 12),
-          _buildActionCard(
-            context: context,
-            title: 'Bulk CSV Testimonials',
-            subtitle: 'Generate 100+ testimonials at once from CSV / Excel',
-            icon: Icons.library_books_outlined,
-            color: Colors.orange.shade800,
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (context) => const BulkTestimonialScreen()),
             ),
           ),
           const SizedBox(height: 24),
