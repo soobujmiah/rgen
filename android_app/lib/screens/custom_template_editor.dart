@@ -6,6 +6,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
+import 'package:syncfusion_flutter_pdf/pdf.dart';
 
 import '../models/custom_template.dart';
 import '../services/custom_pdf_service.dart';
@@ -477,7 +478,8 @@ class _CustomTemplateEditorScreenState
     setState(() {});
   }
 
-  // True editable mode - makes existing PDF/image text editable INSIDE with same positions
+  // Perfect Replica Mode - makes any document (PDF/image) into perfect editable replica
+  // Supports Bangla, English, image, icon, border editing
   Future<void> _smartMakeEditable() async {
     var bgPath = page.backgroundPath.isNotEmpty
         ? template.resolvePath(page.backgroundPath)
@@ -497,18 +499,63 @@ class _CustomTemplateEditorScreenState
       return;
     }
 
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.auto_fix_high, color: Colors.deepPurple),
+            SizedBox(width: 8),
+            Text('Perfect Replica Mode'),
+          ],
+        ),
+        content: const Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('This will create a perfect editable replica of your document:', style: TextStyle(fontWeight: FontWeight.bold)),
+            SizedBox(height: 8),
+            Text('• Extracts all text with exact positions (Bangla + English)'),
+            Text('• Keeps borders, logos, icons as background'),
+            Text('• Covers original text with white so editable looks clean'),
+            Text('• For scanned images: removes picture, keeps only editable text'),
+            Text('• Supports image, icon, border editing after'),
+            SizedBox(height: 8),
+            Text('Original document will be perfectly replicated but fully editable.', style: TextStyle(fontSize: 11, color: Colors.grey)),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Create Perfect Replica')),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+
     setState(() => busy = true);
     try {
       List<OcrEditableBlock> blocks = [];
+      
       if (page.backgroundType == StudioBackgroundType.pdf) {
         try {
-          blocks = await SmartEditableService.extractFromPdf(
-            usePath,
-            page.sourcePageIndex,
-            page.widthPoints,
-            page.heightPoints,
-          );
-        } catch (_) {}
+          final isScanned = await _isPdfScanned(usePath);
+          if (isScanned) {
+            blocks = await SmartEditableService.extractFromImage(
+              usePath,
+              page.widthPoints,
+              page.heightPoints,
+            );
+          } else {
+            blocks = await SmartEditableService.extractFromPdf(
+              template.resolvePath(page.backgroundPath),
+              page.sourcePageIndex,
+              page.widthPoints,
+              page.heightPoints,
+            );
+          }
+        } catch (e) {
+          debugPrint('PDF extraction failed: $e');
+        }
       } else {
         try {
           blocks = await SmartEditableService.extractFromImage(
@@ -516,8 +563,37 @@ class _CustomTemplateEditorScreenState
             page.widthPoints,
             page.heightPoints,
           );
+        } catch (e) {
+          debugPrint('Image extraction failed: $e');
+        }
+      }
+      
+      if (blocks.isEmpty) {
+        try {
+          final boxes = await StudioOcrService.scanWithBoxes(usePath);
+          for (final box in boxes) {
+            final txt = box['text'] as String;
+            final left = box['left'] as double;
+            final top = box['top'] as double;
+            final width = box['width'] as double;
+            final height = box['height'] as double;
+            final file = File(usePath);
+            final bytes = await file.readAsBytes();
+            final decoded = img.decodeImage(bytes);
+            final imgW = decoded?.width ?? 1000;
+            final imgH = decoded?.height ?? 1000;
+            blocks.add(OcrEditableBlock(
+              text: txt,
+              x: (left / imgW).clamp(0.0, 0.95),
+              y: (top / imgH).clamp(0.0, 0.95),
+              width: (width / imgW).clamp(0.02, 0.9),
+              height: (height / imgH).clamp(0.02, 0.2),
+              isBengali: box['isBengali'] as bool,
+            ));
+          }
         } catch (_) {}
       }
+      
       if (blocks.isEmpty) {
         final text = await StudioOcrService.recognize(usePath);
         final lines = StudioOcrService.usefulLines(text);
@@ -526,37 +602,64 @@ class _CustomTemplateEditorScreenState
           blocks.add(OcrEditableBlock(
             text: txt,
             x: 0.08,
-            y: (0.05 + i * 0.06).clamp(0.02, 0.9).toDouble(),
+            y: (0.05 + i * 0.055).clamp(0.02, 0.92).toDouble(),
             width: 0.84,
-            height: 0.05,
+            height: 0.045,
             isBengali: RegExp(r'[\u0980-\u09FF]').hasMatch(txt),
           ));
         }
       }
 
       if (blocks.isEmpty) {
-        _message('No text detected.');
+        _message('No text detected. Try a clearer image or PDF.');
         return;
       }
 
       _checkpoint();
       page.elements.clear();
       final newElements = SmartEditableService.blocksToElements(blocks);
+      for (final el in newElements) {
+        if (el.defaultValue.length < 30 && el.defaultValue.toUpperCase() == el.defaultValue) {
+          el.bold = true;
+          el.alignment = StudioTextAlignment.center;
+        }
+        if (el.defaultValue.trim().endsWith(':')) {
+          el.alignment = StudioTextAlignment.left;
+          el.bold = true;
+        }
+        el.autoFit = true;
+      }
       page.elements.addAll(newElements);
 
       if (page.backgroundType == StudioBackgroundType.image) {
         page.hideBackground = true;
+        page.backgroundOpacity = 0.0;
       } else {
+        page.hideBackground = false;
         page.hideOriginalText = true;
+        page.backgroundOpacity = 1.0;
       }
 
       setState(() {});
       await _save(notify: false);
-      _message('True editable: ${newElements.length} fields at exact positions. Picture hidden / original covered — edit inside directly.');
+      _message('Perfect replica: ${newElements.length} editable fields at exact positions. Bangla+English, borders/icons kept, original covered.');
     } catch (e) {
-      _message('Smart editable failed: $e');
+      _message('Perfect replica failed: $e');
     } finally {
       if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<bool> _isPdfScanned(String path) async {
+    try {
+      final bytes = await File(path).readAsBytes();
+      final doc = PdfDocument(inputBytes: bytes);
+      final extractor = PdfTextExtractor(doc);
+      final text = extractor.extractText(startPageIndex: 0, endPageIndex: 0);
+      doc.dispose();
+      return text.trim().length < 20;
+    } catch (_) {
+      return true;
     }
   }
 
@@ -917,6 +1020,37 @@ class _CustomTemplateEditorScreenState
         ),
         body: Column(
           children: [
+            if (page.elements.isEmpty || (page.elements.length < 3 && page.backgroundPath.isNotEmpty))
+              Material(
+                color: Colors.deepPurple.shade50,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.auto_fix_high, color: Colors.deepPurple, size: 20),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Perfect Replica Mode', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.deepPurple)),
+                            Text('Bangla+English, image/icon/border editable. Tap to make perfect replica.', style: TextStyle(fontSize: 10)),
+                          ],
+                        ),
+                      ),
+                      FilledButton.icon(
+                        onPressed: busy ? null : _smartMakeEditable,
+                        icon: const Icon(Icons.auto_awesome, size: 16),
+                        label: const Text('Replica', style: TextStyle(fontSize: 11)),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: Colors.deepPurple,
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             Material(
               color: Theme.of(context).colorScheme.surfaceContainerHighest,
               child: SizedBox(

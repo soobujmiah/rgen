@@ -104,19 +104,21 @@ class CustomPdfService {
           }
         }
 
+        // Perfect replica: white cover with padding 4.5 to prevent double layer
         if (definition.hideOriginalText && shouldDrawBackground) {
           for (final element in definition.elements) {
             if (element.type.isTextLike) {
+              final padding = 4.5;
               final r = Rect.fromLTWH(
-                element.x * definition.widthPoints,
-                element.y * definition.heightPoints,
-                element.width * definition.widthPoints,
-                element.height * definition.heightPoints,
+                (element.x * definition.widthPoints) - padding,
+                (element.y * definition.heightPoints) - padding,
+                (element.width * definition.widthPoints) + padding * 2,
+                (element.height * definition.heightPoints) + padding * 2,
               );
               page.graphics.drawRectangle(
                 bounds: r,
                 brush: PdfSolidBrush(PdfColor(255, 255, 255)),
-                pen: PdfPen(PdfColor(255, 255, 255), width: 0),
+                pen: PdfPen(PdfColor(255, 255, 255), width: 0.5),
               );
             }
           }

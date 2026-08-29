@@ -160,14 +160,23 @@ class SmartEditableService {
       element.label =
           b.text.length > 40 ? '${b.text.substring(0, 40)}…' : b.text;
       element.defaultValue = b.text;
-      element.x = b.x;
-      element.y = b.y;
-      element.width = b.width;
-      element.height = math.max(b.height, 0.04);
+      // Perfect replica exact positions
+      element.x = b.x.clamp(0.0, 0.95);
+      element.y = b.y.clamp(0.0, 0.95);
+      element.width = b.width.clamp(0.02, 0.95);
+      element.height = math.max(b.height, 0.035);
       element.fontFamily = b.isBengali ? 'bengali' : 'sans';
-      element.fontSize =
-          (b.height * 841.89 * 0.8).clamp(8.0, 24.0);
+      // Bangla needs larger font for perfect replica
+      final baseSize = b.isBengali
+          ? (b.height * 841.89 * 0.85).clamp(9.0, 28.0)
+          : (b.height * 841.89 * 0.75).clamp(7.0, 24.0);
+      element.fontSize = baseSize;
       element.alignment = StudioTextAlignment.left;
+      element.autoFit = true;
+      final trimmed = b.text.trim();
+      if (trimmed.endsWith(':') || trimmed.endsWith('ঃ')) {
+        element.bold = true;
+      }
 
       elements.add(element);
     }
