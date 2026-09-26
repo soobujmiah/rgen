@@ -1,58 +1,54 @@
 name: Repo Knowledge Sync
-
+# Observe real CI. No project build is rerun and collector setup is never evidence.
 on:
-  push:
-    branches: [main]
+  workflow_run:
+    workflows: ["Python CLI - Tests & Lint"]
+    types: [completed]
   pull_request:
     branches: [main]
-  workflow_dispatch:
-
 permissions:
   contents: write
-
+  actions: read
+concurrency:
+  group: repo-state-main
+  cancel-in-progress: false
 jobs:
-  sync:
+  test:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+      - run: python -m pip install --quiet pyyaml
+      - run: python3 -m unittest discover -s tools/repo_knowledge/tests -v
+  sync:
+    needs: test
+    if: >-
+      always() && github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.x"
-
-      - name: Install dependencies
-        run: pip install --quiet pyyaml
-
-      - name: Collect deterministic state
-        id: collect
-        run: |
-          STATUS="${{ job.status }}"
-          if [ "$STATUS" = "success" ]; then
-            BUILD_STATUS="passed"
-          elif [ "$STATUS" = "failure" ]; then
-            BUILD_STATUS="failed"
-          else
-            BUILD_STATUS="unknown"
-          fi
-          python3 -m tools.repo_knowledge collect \
-            --ci \
-            --build-status "$BUILD_STATUS"
-
-      - name: Commit sync artifacts
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add .repo/ schemas/
-          git diff --staged --quiet || git commit -m "chore(repo-knowledge): sync deterministic state for $(git rev-parse HEAD)"
-
-      - name: Push changes
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: |
-          git push origin HEAD:${{ github.ref_name }}
+          ref: main
+      - run: python -m pip install --quiet pyyaml
+      - name: Collect exact source CI result and step evidence
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          python3 -m tools.repo_knowledge.ci_evidence \
+            --run-id "$SOURCE_RUN" --workflow tests.yml \
+            --branch main --test-step "Run test suite"
+      - run: python3 -m tools.repo_knowledge verify
+      - name: Publish validated state only
+        run: |
+          set -euo pipefail
+          python3 -m tools.repo_knowledge verify
+          git add .repo
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "chore(repo-knowledge): record source CI run ${{ github.event.workflow_run.id }}"
+          git push origin HEAD:main
