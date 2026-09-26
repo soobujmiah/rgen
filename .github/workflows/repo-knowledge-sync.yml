@@ -2,7 +2,7 @@ name: Repo Knowledge Sync
 # Observe real CI. No project build is rerun and collector setup is never evidence.
 on:
   workflow_run:
-    workflows: ["Python CLI - Tests & Lint"]
+    workflows: ["Build Android Release APK"]
     types: [completed]
   pull_request:
     branches: [main]
@@ -39,8 +39,8 @@ jobs:
           SOURCE_RUN: ${{ github.event.workflow_run.id }}
         run: |
           python3 -m tools.repo_knowledge.ci_evidence \
-            --run-id "$SOURCE_RUN" --workflow tests.yml \
-            --branch main --test-step "Run test suite"
+            --run-id "$SOURCE_RUN" --workflow build-apk.yml \
+            --branch main --test-step "Run Dart tests"
       - run: python3 -m tools.repo_knowledge verify
       - name: Publish validated state only
         run: |

@@ -37,3 +37,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_ENABLE_COMMENTS: "false"
+          # Scanning and failure exit codes remain mandatory. The optional report
+          # artifact is not required; results remain in the check summary/log.
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"

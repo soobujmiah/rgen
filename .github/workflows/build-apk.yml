@@ -3,6 +3,8 @@ name: Build Android Release APK
 on:
   push:
     branches: [ main ]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 jobs:
@@ -74,9 +76,7 @@ jobs:
       - name: Run Dart tests
         working-directory: android_app
         # These cover the engine that actually ships in the APK. The
-        # Python CLI has its own workflow; both must pass because the
-        # two PDF libraries measure text differently - a discrepancy
-        # that once put collapsed word spacing into a release build.
+        # Retired Python CLI checks are not evidence for this application.
         run: flutter test --reporter expanded
 
       - name: Build Android APK
