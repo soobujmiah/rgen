@@ -1,5 +1,8 @@
 import unittest
-from tools.repo_knowledge.ci_evidence import derive,status
+
+from tools.repo_knowledge.ci_evidence import derive
+
+
 class CIEvidenceTests(unittest.TestCase):
     def run_fixture(self,conclusion='failure'):
         return {'id':123,'run_attempt':2,'head_sha':'a'*40,'updated_at':'2026-09-27T00:00:00Z','conclusion':conclusion,'name':'Fixture CI'}

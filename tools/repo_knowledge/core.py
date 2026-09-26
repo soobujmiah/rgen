@@ -7,11 +7,11 @@ explicit "unknown"/None rather than guessing.
 """
 from __future__ import annotations
 
-import subprocess
-import re
+import copy
 import hashlib
 import json
-import copy
+import re
+import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any

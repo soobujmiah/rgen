@@ -1,10 +1,12 @@
 """Read an actual same-repository CI run; never infer pass from collector setup."""
 from __future__ import annotations
+
 import argparse
 import json
 import os
 import urllib.request
 from pathlib import Path
+
 from . import cli
 
 

@@ -8,16 +8,15 @@ LLM, and none of them write status/priority/maturity/next_gate -- those remain h
 from __future__ import annotations
 
 import argparse
-import os
-import json
-import copy
-import shutil
-import tempfile
 import contextlib
 import ctypes
 import fcntl
+import json
+import os
 import re
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 from . import core, validate
