@@ -1,0 +1,30 @@
+schema_version: 1
+project_id: rgen
+repository: soobujmiah/rgen
+generated_at: '2026-09-26T03:16:23Z'
+generated_by: tools/repo_knowledge init
+version: 9cd0e02
+head:
+  commit: 9cd0e0263c80e41b19229932e1f0f57a3f2ed231
+  branch: feat/repo-knowledge-sync
+  committed_at: '2026-08-29T11:25:06Z'
+phases:
+  source: not_configured
+  completed: []
+  active: null
+  next: null
+build:
+  status: unknown
+  run_id: null
+  at: null
+test:
+  status: unknown
+  run_id: null
+  at: null
+  summary: null
+last_successful_build: null
+last_failed_build: null
+sync:
+  status: pending
+  last_synced_at: '2026-09-26T03:16:23Z'
+  source: local
