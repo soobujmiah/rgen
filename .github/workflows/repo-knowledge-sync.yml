@@ -30,9 +30,17 @@ jobs:
       - name: Collect deterministic state
         id: collect
         run: |
+          STATUS="${{ job.status }}"
+          if [ "$STATUS" = "success" ]; then
+            BUILD_STATUS="passed"
+          elif [ "$STATUS" = "failure" ]; then
+            BUILD_STATUS="failed"
+          else
+            BUILD_STATUS="unknown"
+          fi
           python3 -m tools.repo_knowledge collect \
             --ci \
-            --build-status "${{ job.status }}"
+            --build-status "$BUILD_STATUS"
 
       - name: Commit sync artifacts
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
