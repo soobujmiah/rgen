@@ -2,16 +2,16 @@
 # rgen -- deterministic status
 
 - Repository: `soobujmiah/rgen`
-- Generated at: 2026-09-26T03:44:41Z (by `tools/repo_knowledge collect`)
-- Version: `a6a0426`
-- Head: `a6a0426a48eed08a6af7ad70a6024ecc1243c239` on `main` (2026-09-26T03:30:23Z)
+- Generated at: 2026-09-29T17:36:44Z (by `tools/repo_knowledge collect`)
+- Version: `4a43201`
+- Head: `4a432014448848d96ad64547dfe152d6399e473f` on `main` (2026-09-29T17:23:08Z)
 
 ## Build / test
 
-- Build: **failed** (run `36215007973`)
+- Build: **failed** (run `36604549833`)
 - Test: **passed** -- Build Android Release APK: Run Dart tests
 - Last successful build: `9cd0e0263c80e41b19229932e1f0f57a3f2ed231` at 2026-08-29T11:33:09Z
-- Last failed build: `a6a0426a48eed08a6af7ad70a6024ecc1243c239` at 2026-09-26T03:44:41Z
+- Last failed build: `4a432014448848d96ad64547dfe152d6399e473f` at 2026-09-29T17:36:44Z
 
 ## Phases
 - Not configured (no `.repo/phases.yaml`).
@@ -20,4 +20,4 @@
 
 - Status: ok
 - Source: ci
-- Last synced at: 2026-09-26T03:44:41Z
+- Last synced at: 2026-09-29T17:36:44Z
