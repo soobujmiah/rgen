@@ -1,53 +1,22 @@
-name: Python CLI - Tests & Lint
-
-# Quality gate for the Termux/Linux CLI: every engine, batch flow,
-# rasteriser and template guard is exercised by the stdlib-unittest
-# suite in tests/ (zero extra test dependencies), then ruff enforces
-# the project style defined in pyproject.toml.
-
+name: Repository Tooling - Tests & Lint
+# Python CLI sources were removed in c1a5285; these are toolkit tests, not CLI evidence.
 on:
   push:
-    branches: [ main ]
+    branches: [main]
   pull_request:
-    branches: [ main ]
+    branches: [main]
   workflow_dispatch:
-
+permissions:
+  contents: read
 jobs:
-  test:
-    name: Unit tests (Python 3.11)
+  tooling:
+    name: Repository tooling tests and lint
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
-          python-version: "3.11"
-          cache: pip
-
-      - name: Install pinned dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-
-      - name: Run test suite
-        run: python -m unittest discover -s tests -v
-
-  lint:
-    name: Lint (ruff)
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python 3.11
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Install ruff (pinned)
-        run: pip install ruff==0.16.3
-
-      - name: Run ruff
-        run: ruff check .
+          python-version: '3.13'
+      - run: python -m pip install pyyaml ruff==0.16.3
+      - run: python -m unittest discover -s tools/repo_knowledge/tests -v
+      - run: ruff check .

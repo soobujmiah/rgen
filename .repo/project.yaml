@@ -1,7 +1,7 @@
 schema_version: 1
 project_id: rgen
 repository: soobujmiah/rgen
-generated_at: '2026-09-26T03:30:33Z'
+generated_at: '2026-09-26T03:44:41Z'
 generated_by: tools/repo_knowledge collect
 version: a6a0426
 head:
@@ -14,20 +14,45 @@ phases:
   active: null
   next: null
 build:
-  status: passed
-  run_id: null
-  at: '2026-09-26T03:30:33Z'
-test:
-  status: unknown
-  run_id: null
-  at: null
-  summary: null
-last_successful_build:
+  status: failed
+  run_id: '36215007973'
   commit: a6a0426a48eed08a6af7ad70a6024ecc1243c239
-  at: '2026-09-26T03:30:33Z'
-  run_id: null
-last_failed_build: null
+  run_attempt: '1'
+  at: '2026-09-26T03:44:41Z'
+  timestamp_source: ci
+  conclusion: failure
+  workflow_name: Build Android Release APK
+  workflow_id: '332856989'
+  event_type: push
+  started_at: '2026-09-26T03:30:26Z'
+  completed_at: '2026-09-26T03:44:41Z'
+  actor: soobujmiah
+  run_url: https://github.com/soobujmiah/rgen/actions/runs/36215007973
+test:
+  status: passed
+  run_id: '36215007973'
+  commit: a6a0426a48eed08a6af7ad70a6024ecc1243c239
+  run_attempt: '1'
+  at: '2026-09-26T03:32:28Z'
+  timestamp_source: ci
+  conclusion: success
+  workflow_name: Build Android Release APK
+  workflow_id: '332856989'
+  event_type: push
+  started_at: '2026-09-26T03:30:26Z'
+  completed_at: '2026-09-26T03:44:41Z'
+  actor: soobujmiah
+  run_url: https://github.com/soobujmiah/rgen/actions/runs/36215007973
+  summary: 'Build Android Release APK: Run Dart tests'
+last_successful_build:
+  commit: 9cd0e0263c80e41b19229932e1f0f57a3f2ed231
+  at: '2026-08-29T11:33:09Z'
+  run_id: '33250087649'
+last_failed_build:
+  commit: a6a0426a48eed08a6af7ad70a6024ecc1243c239
+  at: '2026-09-26T03:44:41Z'
+  run_id: '36215007973'
 sync:
   status: ok
-  last_synced_at: '2026-09-26T03:30:33Z'
+  last_synced_at: '2026-09-26T03:44:41Z'
   source: ci

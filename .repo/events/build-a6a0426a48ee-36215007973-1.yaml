@@ -1,0 +1,16 @@
+event_id: build-a6a0426a48ee-36215007973-1
+repository: soobujmiah/rgen
+commit: a6a0426a48eed08a6af7ad70a6024ecc1243c239
+kind: build
+occurred_at: '2026-09-26T03:44:41Z'
+run_id: '36215007973'
+run_attempt: '1'
+status: failed
+conclusion: failure
+workflow_name: Build Android Release APK
+workflow_id: '332856989'
+event_type: push
+started_at: '2026-09-26T03:30:26Z'
+completed_at: '2026-09-26T03:44:41Z'
+actor: soobujmiah
+run_url: https://github.com/soobujmiah/rgen/actions/runs/36215007973
