@@ -107,10 +107,7 @@ def _is_phase_completed(root: Path, phase: dict[str, Any], tags: set[str]) -> bo
         if ev_path and not (root / ev_path).exists():
             return False
         commit = phase.get("commit")
-        if commit:
-            if not re.fullmatch(r"[0-9a-f]{7,40}", str(commit)):
-                return False
-        return True
+        return not commit or bool(re.fullmatch(r"[0-9a-f]{7,40}", str(commit)))
     return False
 
 
