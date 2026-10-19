@@ -52,6 +52,7 @@ class _CertificateFormScreenState extends State<CertificateFormScreen>
   bool _includeSeal = true;
   bool _includeSignature = true;
   bool _includeSerial = true;
+  bool _includeDate = true;
   bool _isLoading = false;
 
   // Bulk state - now INSIDE certificate (user request)
@@ -97,6 +98,7 @@ class _CertificateFormScreenState extends State<CertificateFormScreen>
     cert.includeSeal = _includeSeal;
     cert.includeSignature = _includeSignature;
     cert.includeSerial = _includeSerial;
+    cert.includeDate = _includeDate;
   }
 
   Widget _templatePicker() => CertificateTemplatePicker(
@@ -104,11 +106,13 @@ class _CertificateFormScreenState extends State<CertificateFormScreen>
         includeSeal: _includeSeal,
         includeSignature: _includeSignature,
         includeSerial: _includeSerial,
+        includeDate: _includeDate,
         enabled: !_bulkProcessing && !_isLoading,
         onTemplateChanged: _setTemplate,
         onSealChanged: (v) => setState(() => _includeSeal = v),
         onSignatureChanged: (v) => setState(() => _includeSignature = v),
         onSerialChanged: (v) => setState(() => _includeSerial = v),
+        onDateChanged: (v) => setState(() => _includeDate = v),
       );
 
   void _setTemplate(String id) => setState(() {
@@ -143,6 +147,7 @@ class _CertificateFormScreenState extends State<CertificateFormScreen>
         includeSeal: _includeSeal,
         includeSignature: _includeSignature,
         includeSerial: _includeSerial,
+        includeDate: _includeDate,
       );
       final bytes = await CertificatePdfService.generatePdf(cert);
       final cleanName =

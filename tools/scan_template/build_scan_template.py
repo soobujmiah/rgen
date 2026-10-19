@@ -37,10 +37,13 @@ PAGE_PT = (842.0, 595.0)          # A4 landscape, same page as the other templat
 PAGE_PX = (3508, 2480)            # 300 dpi
 ROTATE_DEG = 90                   # scan text runs top-to-bottom; rotate CCW
 DESKEW_DEG = 0.4                  # measured on the reference scan
-CROP_HALF = (184, 229, 6684, 4822)  # border + margin, in the rotated half-size scan
+CROP_HALF = (184, 229, 6684, 4822)  # working frame (text/layout measured here), rotated half-size scan
+# The printed border reaches x = 6840 on the scan, beyond the working frame. The final page
+# shows the whole border: same A4 aspect, a little larger, centred on the border.
+FRAME_HALF = (170, 140, 6930, 4919)
 
 # Regions below are in 300 dpi page pixels, measured on the reference scan.
-SERIAL_BOX = (480, 590, 820, 705)          # handwritten serial number
+SERIAL_BOX = (480, 606, 820, 705)          # handwritten serial number (below the printed "Ref." line)
 DATE_BOX = (2815, 600, 3215, 703)          # handwritten date (above the dotted rule)
 PARAGRAPH_BOX = (225, 805, 3415, 1145)     # typed paragraph
 TABLE_CELLS = [(222, 1365, 909, 1536), (922, 1365, 1305, 1536),
@@ -192,6 +195,8 @@ def clean_background(page_img):
     for y0, y1, x0, x1, m, paper_only in jobs:
         if y0 == 560 and x0 == 2760:
             m[703 - y0:, :] = False               # keep the dotted rule under "Date :"
+        if y0 == 560 and x0 == 420:
+            m[:SERIAL_BOX[1] - y0, :] = False     # keep the printed "Ref. UHC/SAVAR" line intact
         f = fill(page[y0:y1, x0:x1], m, paper[y0:y1, x0:x1] if paper_only else None)
         o = out[y0:y1, x0:x1]
         o[m] = (f + noise[y0:y1, x0:x1, None])[m]
@@ -324,6 +329,27 @@ def to_pt(pos):
             'w': round(pos['w'] * fx, 1), 'h': round(pos['h'] * fy, 1)}
 
 
+def compose_frame(src, clean):
+    """Full-border page: source resampled to FRAME_HALF, cleaned working frame pasted over it.
+
+    Returns the page image and the placement of the working frame inside it as
+    (scale, offset_x_px, offset_y_px) in 300 dpi page pixels.
+    """
+    im = Image.open(src)
+    im.draft('RGB', (im.width // 2, im.height // 2))
+    im = im.convert('RGB').rotate(ROTATE_DEG, expand=True)
+    im = im.rotate(DESKEW_DEG, resample=Image.BICUBIC, fillcolor=(255, 255, 255))
+    page = im.crop(FRAME_HALF).resize(PAGE_PX, Image.LANCZOS)
+    scale = (CROP_HALF[2] - CROP_HALF[0]) / (FRAME_HALF[2] - FRAME_HALF[0])
+    ox = (CROP_HALF[0] - FRAME_HALF[0]) * PAGE_PX[0] / (FRAME_HALF[2] - FRAME_HALF[0])
+    oy = (CROP_HALF[1] - FRAME_HALF[1]) * PAGE_PX[1] / (FRAME_HALF[3] - FRAME_HALF[1])
+    w, h = round(PAGE_PX[0] * scale), round(PAGE_PX[1] * scale)
+    inner = clean.resize((w, h), Image.LANCZOS)
+    cut = w - round(8 * scale)                 # keep the source's own pixels at the frame edge
+    page.paste(inner.crop((0, 0, cut, h)), (round(ox), round(oy)))
+    return page, (scale, ox, oy)
+
+
 def main():
     if len(sys.argv) != 3:
         sys.exit(__doc__)
@@ -331,12 +357,16 @@ def main():
     out_dir.mkdir(parents=True, exist_ok=True)
     page, page2 = load_pages(src)
     clean = clean_background(page)
-    clean.save(out_dir / 'scan_background.jpg', quality=82, optimize=True, dpi=(300, 300))
+    final, (scale, ox, oy) = compose_frame(src, clean)
+    final.save(out_dir / 'scan_background.jpg', quality=82, optimize=True, dpi=(300, 300))
     sig, sig_pos = extract_signature(page, page2)
     sig.save(out_dir / 'scan_signature.png', optimize=True)
     seal, seal_pos = extract_seal(page2)
     seal.save(out_dir / 'scan_seal.png', optimize=True)
-    print(json.dumps({'signature_pt': to_pt(sig_pos), 'seal_pt': to_pt(seal_pos)}, indent=2))
+    print(json.dumps({'signature_pt': to_pt(sig_pos), 'seal_pt': to_pt(seal_pos),
+                      'frame_scale': round(scale, 5),
+                      'frame_offset_pt': [round(ox * PAGE_PT[0] / PAGE_PX[0], 3),
+                                          round(oy * PAGE_PT[1] / PAGE_PX[1], 3)]}, indent=2))
 
 
 if __name__ == '__main__':
