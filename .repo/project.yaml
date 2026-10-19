@@ -1,13 +1,13 @@
 schema_version: 1
 project_id: rgen
 repository: soobujmiah/rgen
-generated_at: '2026-09-29T17:36:44Z'
+generated_at: '2026-10-19T06:45:59Z'
 generated_by: tools/repo_knowledge collect
-version: 4a43201
+version: f59a46c
 head:
-  commit: 4a432014448848d96ad64547dfe152d6399e473f
+  commit: f59a46cf9e9d83964539ef2107ed1f3e8c2a2a33
   branch: main
-  committed_at: '2026-09-29T17:23:08Z'
+  committed_at: '2026-10-19T06:33:51Z'
 phases:
   source: not_configured
   completed: []
@@ -15,44 +15,44 @@ phases:
   next: null
 build:
   status: failed
-  run_id: '36604549833'
-  commit: 4a432014448848d96ad64547dfe152d6399e473f
+  run_id: '39210646330'
+  commit: f59a46cf9e9d83964539ef2107ed1f3e8c2a2a33
   run_attempt: '1'
-  at: '2026-09-29T17:36:44Z'
+  at: '2026-10-19T06:45:59Z'
   timestamp_source: ci
   conclusion: failure
   workflow_name: Build Android Release APK
   workflow_id: '332856989'
   event_type: push
-  started_at: '2026-09-29T17:23:12Z'
-  completed_at: '2026-09-29T17:36:44Z'
+  started_at: '2026-10-19T06:33:56Z'
+  completed_at: '2026-10-19T06:45:59Z'
   actor: soobujmiah
-  run_url: https://github.com/soobujmiah/rgen/actions/runs/36604549833
+  run_url: https://github.com/soobujmiah/rgen/actions/runs/39210646330
 test:
   status: passed
-  run_id: '36604549833'
-  commit: 4a432014448848d96ad64547dfe152d6399e473f
+  run_id: '39210646330'
+  commit: f59a46cf9e9d83964539ef2107ed1f3e8c2a2a33
   run_attempt: '1'
-  at: '2026-09-29T17:25:12Z'
+  at: '2026-10-19T06:36:12Z'
   timestamp_source: ci
   conclusion: success
   workflow_name: Build Android Release APK
   workflow_id: '332856989'
   event_type: push
-  started_at: '2026-09-29T17:23:12Z'
-  completed_at: '2026-09-29T17:36:44Z'
+  started_at: '2026-10-19T06:33:56Z'
+  completed_at: '2026-10-19T06:45:59Z'
   actor: soobujmiah
-  run_url: https://github.com/soobujmiah/rgen/actions/runs/36604549833
+  run_url: https://github.com/soobujmiah/rgen/actions/runs/39210646330
   summary: 'Build Android Release APK: Run Dart tests'
 last_successful_build:
   commit: 9cd0e0263c80e41b19229932e1f0f57a3f2ed231
   at: '2026-08-29T11:33:09Z'
   run_id: '33250087649'
 last_failed_build:
-  commit: 4a432014448848d96ad64547dfe152d6399e473f
-  at: '2026-09-29T17:36:44Z'
-  run_id: '36604549833'
+  commit: f59a46cf9e9d83964539ef2107ed1f3e8c2a2a33
+  at: '2026-10-19T06:45:59Z'
+  run_id: '39210646330'
 sync:
   status: ok
-  last_synced_at: '2026-09-29T17:36:44Z'
+  last_synced_at: '2026-10-19T06:45:59Z'
   source: ci
