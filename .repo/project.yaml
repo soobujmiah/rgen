@@ -1,13 +1,13 @@
 schema_version: 1
 project_id: rgen
 repository: soobujmiah/rgen
-generated_at: '2026-10-19T07:08:29Z'
+generated_at: '2026-10-19T08:24:51Z'
 generated_by: tools/repo_knowledge collect
-version: ca9a4fc
+version: e9ce2ae
 head:
-  commit: ca9a4fc6a3263dd9c459b63715ba88ca9efd4284
+  commit: e9ce2aee60c7e37a4d89bc37e2244b853e088284
   branch: main
-  committed_at: '2026-10-19T06:46:20Z'
+  committed_at: '2026-10-19T08:16:21Z'
 phases:
   source: not_configured
   completed: []
@@ -15,44 +15,44 @@ phases:
   next: null
 build:
   status: passed
-  run_id: '39213046420'
-  commit: ca9a4fc6a3263dd9c459b63715ba88ca9efd4284
+  run_id: '39221593804'
+  commit: e9ce2aee60c7e37a4d89bc37e2244b853e088284
   run_attempt: '1'
-  at: '2026-10-19T07:08:29Z'
+  at: '2026-10-19T08:24:51Z'
   timestamp_source: ci
   conclusion: success
   workflow_name: Build Android Release APK
   workflow_id: '332856989'
-  event_type: workflow_dispatch
-  started_at: '2026-10-19T06:58:33Z'
-  completed_at: '2026-10-19T07:08:29Z'
+  event_type: push
+  started_at: '2026-10-19T08:16:23Z'
+  completed_at: '2026-10-19T08:24:51Z'
   actor: soobujmiah
-  run_url: https://github.com/soobujmiah/rgen/actions/runs/39213046420
+  run_url: https://github.com/soobujmiah/rgen/actions/runs/39221593804
 test:
   status: passed
-  run_id: '39213046420'
-  commit: ca9a4fc6a3263dd9c459b63715ba88ca9efd4284
+  run_id: '39221593804'
+  commit: e9ce2aee60c7e37a4d89bc37e2244b853e088284
   run_attempt: '1'
-  at: '2026-10-19T07:01:07Z'
+  at: '2026-10-19T08:18:01Z'
   timestamp_source: ci
   conclusion: success
   workflow_name: Build Android Release APK
   workflow_id: '332856989'
-  event_type: workflow_dispatch
-  started_at: '2026-10-19T06:58:33Z'
-  completed_at: '2026-10-19T07:08:29Z'
+  event_type: push
+  started_at: '2026-10-19T08:16:23Z'
+  completed_at: '2026-10-19T08:24:51Z'
   actor: soobujmiah
-  run_url: https://github.com/soobujmiah/rgen/actions/runs/39213046420
+  run_url: https://github.com/soobujmiah/rgen/actions/runs/39221593804
   summary: 'Build Android Release APK: Run Dart tests'
 last_successful_build:
-  commit: ca9a4fc6a3263dd9c459b63715ba88ca9efd4284
-  at: '2026-10-19T07:08:29Z'
-  run_id: '39213046420'
+  commit: e9ce2aee60c7e37a4d89bc37e2244b853e088284
+  at: '2026-10-19T08:24:51Z'
+  run_id: '39221593804'
 last_failed_build:
   commit: f59a46cf9e9d83964539ef2107ed1f3e8c2a2a33
   at: '2026-10-19T06:45:59Z'
   run_id: '39210646330'
 sync:
   status: ok
-  last_synced_at: '2026-10-19T07:08:29Z'
+  last_synced_at: '2026-10-19T08:24:51Z'
   source: ci

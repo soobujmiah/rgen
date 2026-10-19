@@ -1,0 +1,7 @@
+event_id: commit-e9ce2aee60c7-00e82afda695e427
+repository: soobujmiah/rgen
+commit: e9ce2aee60c7e37a4d89bc37e2244b853e088284
+kind: commit
+occurred_at: '2026-10-19T08:16:21Z'
+status: completed
+summary: 'fix(scan-template): full right border, intact Ref line, optional date (#4)'

@@ -1,0 +1,17 @@
+event_id: test-e9ce2aee60c7-39221593804-1
+repository: soobujmiah/rgen
+commit: e9ce2aee60c7e37a4d89bc37e2244b853e088284
+kind: test
+occurred_at: '2026-10-19T08:18:01Z'
+run_id: '39221593804'
+run_attempt: '1'
+status: passed
+summary: 'Build Android Release APK: Run Dart tests'
+conclusion: success
+workflow_name: Build Android Release APK
+workflow_id: '332856989'
+event_type: push
+started_at: '2026-10-19T08:16:23Z'
+completed_at: '2026-10-19T08:24:51Z'
+actor: soobujmiah
+run_url: https://github.com/soobujmiah/rgen/actions/runs/39221593804
