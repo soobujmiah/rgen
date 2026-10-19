@@ -10,6 +10,7 @@ import '../models/certificate_model.dart';
 import '../services/certificate_pdf.dart';
 import '../services/storage_service.dart';
 import '../services/image_export_service.dart';
+import '../widgets/certificate_template_picker.dart';
 import 'preview_screen.dart';
 
 class BulkCsvScreen extends StatefulWidget {
@@ -28,6 +29,18 @@ class _BulkCsvScreenState extends State<BulkCsvScreen> {
   int _progress = 0;
   String _statusMessage = '';
   bool _mergeSinglePdf = false;
+  String _template = CertificateTemplates.classic;
+  bool _includeSeal = true;
+  bool _includeSignature = true;
+  bool _includeSerial = true;
+
+  /// Stamps the chosen template and seal/signature switches on [cert].
+  void _applyLayout(CertificateModel cert) {
+    cert.template = _template;
+    cert.includeSeal = _includeSeal;
+    cert.includeSignature = _includeSignature;
+    cert.includeSerial = _includeSerial;
+  }
 
   Future<void> _pickFile() async {
     final result = await FilePicker.platform.pickFiles(
@@ -86,6 +99,7 @@ class _BulkCsvScreenState extends State<BulkCsvScreen> {
             _statusMessage = 'Adding [${idx + 1}/${selectedIndices.length}]: ${student.studentName}';
           });
           try {
+            _applyLayout(student);
             final bytes = await CertificatePdfService.generatePdf(student);
             final tempDoc = PdfDocument(inputBytes: bytes);
             for (int p = 0; p < tempDoc.pages.count; p++) {
@@ -119,6 +133,7 @@ class _BulkCsvScreenState extends State<BulkCsvScreen> {
             _statusMessage = 'Generating [${idx + 1}/${selectedIndices.length}]: ${student.studentName}';
           });
           try {
+            _applyLayout(student);
             final bytes = await CertificatePdfService.generatePdf(student);
             final cleanName = student.studentName.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
             final roll = student.rollNo.isNotEmpty ? '_${student.rollNo}' : '';
@@ -157,6 +172,18 @@ class _BulkCsvScreenState extends State<BulkCsvScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            CertificateTemplatePicker(
+              template: _template,
+              includeSeal: _includeSeal,
+              includeSignature: _includeSignature,
+              includeSerial: _includeSerial,
+              enabled: !_isProcessing,
+              onTemplateChanged: (id) => setState(() => _template = id),
+              onSealChanged: (v) => setState(() => _includeSeal = v),
+              onSignatureChanged: (v) => setState(() => _includeSignature = v),
+              onSerialChanged: (v) => setState(() => _includeSerial = v),
+            ),
+            const SizedBox(height: 8),
             OutlinedButton.icon(
               onPressed: _isProcessing ? null : _pickFile,
               icon: const Icon(Icons.upload_file),

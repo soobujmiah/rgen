@@ -11,6 +11,7 @@ import 'package:syncfusion_flutter_pdf/pdf.dart';
 import '../models/certificate_model.dart';
 import '../services/certificate_pdf.dart';
 import '../services/storage_service.dart';
+import '../widgets/certificate_template_picker.dart';
 import 'preview_screen.dart';
 
 class CertificateFormScreen extends StatefulWidget {
@@ -47,6 +48,10 @@ class _CertificateFormScreenState extends State<CertificateFormScreen>
       text: DateFormat('dd-MM-yyyy').format(DateTime.now()));
 
   String _rating = 'None';
+  String _template = CertificateTemplates.classic;
+  bool _includeSeal = true;
+  bool _includeSignature = true;
+  bool _includeSerial = true;
   bool _isLoading = false;
 
   // Bulk state - now INSIDE certificate (user request)
@@ -86,6 +91,32 @@ class _CertificateFormScreenState extends State<CertificateFormScreen>
     super.dispose();
   }
 
+  /// Stamps the chosen template and seal/signature switches on [cert].
+  void _applyLayout(CertificateModel cert) {
+    cert.template = _template;
+    cert.includeSeal = _includeSeal;
+    cert.includeSignature = _includeSignature;
+    cert.includeSerial = _includeSerial;
+  }
+
+  Widget _templatePicker() => CertificateTemplatePicker(
+        template: _template,
+        includeSeal: _includeSeal,
+        includeSignature: _includeSignature,
+        includeSerial: _includeSerial,
+        enabled: !_bulkProcessing && !_isLoading,
+        onTemplateChanged: _setTemplate,
+        onSealChanged: (v) => setState(() => _includeSeal = v),
+        onSignatureChanged: (v) => setState(() => _includeSignature = v),
+        onSerialChanged: (v) => setState(() => _includeSerial = v),
+      );
+
+  void _setTemplate(String id) => setState(() {
+        _template = id;
+        // Rating wording differs per template; drop a choice that no longer exists.
+        if (!CertificateTemplates.ratings(id).contains(_rating)) _rating = 'None';
+      });
+
   Future<void> _generateSingle() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _isLoading = true);
@@ -108,6 +139,10 @@ class _CertificateFormScreenState extends State<CertificateFormScreen>
         totalMonths: _totalMonthsController.text.trim(),
         date: _dateController.text.trim(),
         rating: _rating == 'None' ? '' : _rating,
+        template: _template,
+        includeSeal: _includeSeal,
+        includeSignature: _includeSignature,
+        includeSerial: _includeSerial,
       );
       final bytes = await CertificatePdfService.generatePdf(cert);
       final cleanName =
@@ -197,6 +232,7 @@ class _CertificateFormScreenState extends State<CertificateFormScreen>
             _bulkStatus = 'Adding [${idx + 1}/${selectedIndices.length}]: ${student.studentName}';
           });
           try {
+            _applyLayout(student);
             final bytes = await CertificatePdfService.generatePdf(student);
             final tempDoc = PdfDocument(inputBytes: bytes);
             for (int p = 0; p < tempDoc.pages.count; p++) {
@@ -246,6 +282,7 @@ class _CertificateFormScreenState extends State<CertificateFormScreen>
             _bulkStatus = 'Generating [${idx + 1}/${selectedIndices.length}]: ${student.studentName}';
           });
           try {
+            _applyLayout(student);
             final bytes = await CertificatePdfService.generatePdf(student);
             final cleanName = student.studentName
                 .replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
@@ -294,6 +331,8 @@ class _CertificateFormScreenState extends State<CertificateFormScreen>
                   child: ListView(
                     padding: const EdgeInsets.all(16),
                     children: [
+                      _templatePicker(),
+                      const SizedBox(height: 8),
                       _sectionHeader('1. Student Information'),
                       _buildTextField(_nameController, 'Student Full Name', required: true),
                       _buildTextField(_fatherController, 'Father\'s Name', required: true),
@@ -313,7 +352,7 @@ class _CertificateFormScreenState extends State<CertificateFormScreen>
                       DropdownButtonFormField<String>(
                         value: _rating,
                         decoration: const InputDecoration(border: OutlineInputBorder(), labelText: 'Select Rating', prefixIcon: Icon(Icons.star_outline)),
-                        items: const [DropdownMenuItem(value: 'None', child: Text('None')), DropdownMenuItem(value: 'Good', child: Text('Good')), DropdownMenuItem(value: 'Very Good', child: Text('Very Good')), DropdownMenuItem(value: 'Excellent', child: Text('Excellent'))],
+                        items: [const DropdownMenuItem(value: 'None', child: Text('None')), for (final r in CertificateTemplates.ratings(_template)) DropdownMenuItem(value: r, child: Text(r))],
                         onChanged: (val) => setState(() => _rating = val ?? 'None'),
                       ),
                       const SizedBox(height: 24),
@@ -342,6 +381,8 @@ class _CertificateFormScreenState extends State<CertificateFormScreen>
                     ),
                   ),
                 ),
+                _templatePicker(),
+                const SizedBox(height: 8),
                 OutlinedButton.icon(
                   onPressed: _bulkProcessing ? null : _pickCsv,
                   icon: const Icon(Icons.upload_file),
