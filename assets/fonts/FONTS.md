@@ -94,3 +94,18 @@ anchors by the **baseline**. The Dart engine therefore converts using
 Hard-coding a single value would shift body text by roughly 4 pt whenever
 a different face won resolution, so `_ascentRatioOf()` derives it per
 font. Never replace that call with a constant.
+
+---
+
+## UHFPO scan template
+
+The internship-certificate "UHFPO scan" layout is set in the scan's own
+typefaces, using their metric-compatible Liberation equivalents
+(SIL Open Font License 1.1, from `fonts-liberation`):
+
+| File | Used for | Matches |
+| :--- | :--- | :--- |
+| `LiberationSerif-Italic.ttf` | body paragraph | Times New Roman Italic |
+| `LiberationSerif-BoldItalic.ttf` | names / values in the paragraph | Times New Roman Bold Italic |
+| `LiberationSans-Bold.ttf` | serial, date, table row | Arial Bold |
+

@@ -53,6 +53,9 @@ flutter:
     - assets/images/testimonial_border.png
     - assets/images/rcpi_seal.png
     - assets/certificate_scan/
+    - assets/fonts/LiberationSerif-Italic.ttf
+    - assets/fonts/LiberationSerif-BoldItalic.ttf
+    - assets/fonts/LiberationSans-Bold.ttf
     - assets/tessdata_config.json
     - assets/tessdata/
 

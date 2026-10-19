@@ -140,7 +140,9 @@ class CertificatePdfService {
   // student-specific mark removed (see tools/scan_template). Seal and
   // signature are separate transparent layers, so each can be switched off
   // and the space is left empty for a wet seal / signature. The same fields
-  // as the classic template are filled in, with the same bundled fonts.
+  // as the classic template are filled in, set in the scan's own typefaces
+  // (Times New Roman italic body, Arial bold elsewhere) via their
+  // metric-compatible Liberation equivalents.
   static Future<Uint8List> _generateScanPdf(CertificateModel data) async {
     final PdfDocument document = PdfDocument();
     document.pageSettings.orientation = PdfPageOrientation.landscape;
@@ -163,21 +165,23 @@ class CertificatePdfService {
           ScanLayout.signature);
     }
 
-    final Uint8List italicBytes = await _loadBytes('assets/fonts/NotoSerif-Italic.ttf');
-    final Uint8List boldItalicBytes = await _loadBytes('assets/fonts/NotoSerif-BoldItalic.ttf');
-    final Uint8List sansBoldBytes = await _loadBytes('assets/fonts/NotoSans-Bold.ttf');
-    final Uint8List sansRegularBytes = await _loadBytes('assets/fonts/NotoSans-Regular.ttf');
+    final Uint8List italicBytes = await _loadBytes(ScanLayout.serifItalicAsset);
+    final Uint8List boldItalicBytes = await _loadBytes(ScanLayout.serifBoldItalicAsset);
+    final Uint8List sansBoldBytes = await _loadBytes(ScanLayout.sansBoldAsset);
 
     // Serial number, after the printed "SL. No:" label.
     final String slVal = data.slNo.trim();
     if (slVal.isNotEmpty) {
-      final PdfFont font = PdfTrueTypeFont(sansBoldBytes, 12);
+      final PdfFont font = PdfTrueTypeFont(sansBoldBytes, ScanLayout.labelSize);
       page.graphics.drawString(
         slVal,
         font,
         brush: PdfBrushes.black,
-        bounds: Rect.fromLTWH(ScanLayout.serialLeft,
-            ScanLayout.topFor(ScanLayout.serialBaseline, font.size), 200, font.size * 1.4),
+        bounds: Rect.fromLTWH(
+            ScanLayout.serialLeft,
+            ScanLayout.topFor(ScanLayout.serialBaseline, font.size, ScanLayout.sansAscent),
+            200,
+            font.size * 1.4),
       );
     }
 
@@ -185,13 +189,16 @@ class CertificatePdfService {
     final String dateVal = data.date.trim();
     if (dateVal.isNotEmpty) {
       final PdfFont font =
-          _fittedFont(sansBoldBytes, dateVal, ScanLayout.dateWidth, 12, 8);
+          _fittedFont(sansBoldBytes, dateVal, ScanLayout.dateWidth, ScanLayout.labelSize, 8);
       page.graphics.drawString(
         dateVal,
         font,
         brush: PdfBrushes.black,
-        bounds: Rect.fromLTWH(ScanLayout.dateLeft,
-            ScanLayout.topFor(ScanLayout.dateBaseline, font.size), ScanLayout.dateWidth, font.size * 1.4),
+        bounds: Rect.fromLTWH(
+            ScanLayout.dateLeft,
+            ScanLayout.topFor(ScanLayout.dateBaseline, font.size, ScanLayout.sansAscent),
+            ScanLayout.dateWidth,
+            font.size * 1.4),
         format: PdfStringFormat(alignment: PdfTextAlignment.center),
       );
     }
@@ -213,14 +220,14 @@ class CertificatePdfService {
       page,
       lines,
       left: ScanLayout.paragraphLeft,
-      top: ScanLayout.topFor(ScanLayout.paragraphBaseline, size),
+      top: ScanLayout.topFor(ScanLayout.paragraphBaseline, size, ScanLayout.serifAscent),
       width: ScanLayout.paragraphWidth,
       indent: 0,
       leading: ScanLayout.paragraphLeading,
     );
 
     // Table data row, centred in each cell.
-    final PdfFont cellFont = PdfTrueTypeFont(sansRegularBytes, 11);
+    final PdfFont cellFont = PdfTrueTypeFont(sansBoldBytes, ScanLayout.cellSize);
     final PdfStringFormat centred = PdfStringFormat(
         alignment: PdfTextAlignment.center, lineAlignment: PdfVerticalAlignment.middle);
     final List<String> cells = [
@@ -464,10 +471,20 @@ class ScanLayout {
   static const Rect seal = Rect.fromLTWH(728.1, 44.9, 95.5, 96.6);
   static const Rect signature = Rect.fromLTWH(566.0, 436.7, 112.0, 70.3);
 
-  /// hhea ascender of the bundled Noto fonts: the baseline sits this many
-  /// em below the top of a drawString box.
-  static const double ascent = 1.069;
-  static double topFor(double baseline, double fontSize) => baseline - ascent * fontSize;
+  static const String serifItalicAsset = 'assets/fonts/LiberationSerif-Italic.ttf';
+  static const String serifBoldItalicAsset = 'assets/fonts/LiberationSerif-BoldItalic.ttf';
+  static const String sansBoldAsset = 'assets/fonts/LiberationSans-Bold.ttf';
+
+  /// In a drawString box the baseline sits (hhea ascender + line gap) em below
+  /// the top; Syncfusion lays TrueType text out that way.
+  static const double serifAscent = 0.934;
+  static const double sansAscent = 0.938;
+  static double topFor(double baseline, double fontSize, double ascent) =>
+      baseline - ascent * fontSize;
+
+  /// Sizes matched to the scan (text widths measured against the original).
+  static const double labelSize = 12;
+  static const double cellSize = 15;
 
   static const double serialLeft = 115.2;
   static const double serialBaseline = 157.4;
@@ -480,8 +497,8 @@ class ScanLayout {
   static const double paragraphWidth = 759.4;
   static const double paragraphBaseline = 207.3;
   static const double paragraphLeading = 19.91;
-  static const double paragraphSize = 12;
-  static const double paragraphMinSize = 10;
+  static const double paragraphSize = 15;
+  static const double paragraphMinSize = 11;
   static const int paragraphMaxLines = 4;
 
   /// Vertical rules of the table (left edge of Placement, From, To, Months, end of Months).
