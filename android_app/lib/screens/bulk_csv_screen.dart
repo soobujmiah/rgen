@@ -32,12 +32,14 @@ class _BulkCsvScreenState extends State<BulkCsvScreen> {
   String _template = CertificateTemplates.classic;
   bool _includeSeal = true;
   bool _includeSignature = true;
+  bool _includeSerial = true;
 
   /// Stamps the chosen template and seal/signature switches on [cert].
   void _applyLayout(CertificateModel cert) {
     cert.template = _template;
     cert.includeSeal = _includeSeal;
     cert.includeSignature = _includeSignature;
+    cert.includeSerial = _includeSerial;
   }
 
   Future<void> _pickFile() async {
@@ -174,10 +176,12 @@ class _BulkCsvScreenState extends State<BulkCsvScreen> {
               template: _template,
               includeSeal: _includeSeal,
               includeSignature: _includeSignature,
+              includeSerial: _includeSerial,
               enabled: !_isProcessing,
               onTemplateChanged: (id) => setState(() => _template = id),
               onSealChanged: (v) => setState(() => _includeSeal = v),
               onSignatureChanged: (v) => setState(() => _includeSignature = v),
+              onSerialChanged: (v) => setState(() => _includeSerial = v),
             ),
             const SizedBox(height: 8),
             OutlinedButton.icon(

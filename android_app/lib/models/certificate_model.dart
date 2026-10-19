@@ -40,6 +40,9 @@ class CertificateModel {
   bool includeSeal;
   bool includeSignature;
 
+  /// Scan template only: print the typed serial number after "SL. No:".
+  bool includeSerial;
+
   CertificateModel({
     this.slNo = '',
     required this.studentName,
@@ -61,6 +64,7 @@ class CertificateModel {
     this.template = CertificateTemplates.classic,
     this.includeSeal = true,
     this.includeSignature = true,
+    this.includeSerial = true,
   });
 
   factory CertificateModel.fromMap(Map<String, dynamic> map) {

@@ -8,6 +8,7 @@ CertificateModel _student({
   String template = CertificateTemplates.scanUhfpo,
   bool seal = true,
   bool signature = true,
+  bool serial = true,
   String rating = '',
   String name = 'Mst. Test Student',
 }) =>
@@ -23,6 +24,7 @@ CertificateModel _student({
       template: template,
       includeSeal: seal,
       includeSignature: signature,
+      includeSerial: serial,
     );
 
 void main() {
@@ -52,6 +54,14 @@ void main() {
       expect(both, greaterThan(noSignature));
       expect(noSeal, greaterThan(neither));
       expect(noSignature, greaterThan(neither));
+    });
+
+    test('the typed serial number can be switched off', () async {
+      final bytes = await CertificatePdfService.generatePdf(_student(serial: false));
+      final doc = PdfDocument(inputBytes: bytes);
+      expect(doc.pages.count, 1);
+      doc.dispose();
+      expect(_student().includeSerial, isTrue);
     });
 
     test('a very long name still fits on one page', () async {

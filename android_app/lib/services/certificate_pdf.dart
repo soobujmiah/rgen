@@ -169,9 +169,9 @@ class CertificatePdfService {
     final Uint8List boldItalicBytes = await _loadBytes(ScanLayout.serifBoldItalicAsset);
     final Uint8List sansBoldBytes = await _loadBytes(ScanLayout.sansBoldAsset);
 
-    // Serial number, after the printed "SL. No:" label.
+    // Serial number, after the printed "SL. No:" label (optional).
     final String slVal = data.slNo.trim();
-    if (slVal.isNotEmpty) {
+    if (data.includeSerial && slVal.isNotEmpty) {
       final PdfFont font = PdfTrueTypeFont(sansBoldBytes, ScanLayout.labelSize);
       page.graphics.drawString(
         slVal,
