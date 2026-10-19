@@ -32,7 +32,8 @@ This repository contains **BOTH**:
 3. 📅 **Class Routine Generator:** Update publishing date and generate the official Rabeya Education Family Class Routine PDF instantly.
 4. 🏅 **Testimonial Generator:** Official RCPI Testimonial with **13 fully editable fields** — name, guardian, full address, examination and registration details. Available as single step-by-step entry **and** CSV batch mode.
 5. 🖼️ **PNG / JPG Export (all tools):** Save any document as a picture as well as a PDF — handy for WhatsApp, Messenger or printing from a phone. Choose 150 / 200 / 300 DPI, single or bulk.
-6. ✨ **RGEN Pro Custom Template Studio (Android):** Import vector PDFs or images, scan multi-page documents, run offline English + Bengali OCR, position professional text/image/signature/QR/barcode fields, save reusable encrypted templates, and generate CSV/XLSX batches. See [CUSTOM_TEMPLATE_STUDIO.md](CUSTOM_TEMPLATE_STUDIO.md).
+6. 🏛️ **Internship Certificate - UHFPO scan template (Android):** a second layout for the certificate, built from a scan of an issued certificate with every student-specific mark removed. Same fields as the classic template; the seal and the signature are each optional (off leaves space for a wet seal / hand signature). Assets are rebuilt with `tools/scan_template/build_scan_template.py`.
+7. ✨ **RGEN Pro Custom Template Studio (Android):** Import vector PDFs or images, scan multi-page documents, run offline English + Bengali OCR, position professional text/image/signature/QR/barcode fields, save reusable encrypted templates, and generate CSV/XLSX batches. See [CUSTOM_TEMPLATE_STUDIO.md](CUSTOM_TEMPLATE_STUDIO.md).
 
 ---
 

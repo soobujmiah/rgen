@@ -1,3 +1,20 @@
+/// Layouts the internship certificate can be generated on.
+class CertificateTemplates {
+  /// Original vector template (seal and signature are part of the PDF).
+  static const String classic = 'classic';
+
+  /// Scanned UHFPO certificate; seal and signature are optional layers.
+  static const String scanUhfpo = 'scan_uhfpo';
+
+  static String label(String id) =>
+      id == scanUhfpo ? 'UHFPO scan' : 'Classic';
+
+  /// Rating choices the layout can mark (the printed wording differs).
+  static List<String> ratings(String id) => id == scanUhfpo
+      ? const ['Good', 'Satisfactory', 'Excellent']
+      : const ['Good', 'Very Good', 'Excellent'];
+}
+
 class CertificateModel {
   String slNo;
   String studentName;
@@ -17,6 +34,12 @@ class CertificateModel {
   String date;
   String rating;
 
+  /// One of [CertificateTemplates]. The seal/signature flags only apply to
+  /// [CertificateTemplates.scanUhfpo]; the classic template always has both.
+  String template;
+  bool includeSeal;
+  bool includeSignature;
+
   CertificateModel({
     this.slNo = '',
     required this.studentName,
@@ -35,6 +58,9 @@ class CertificateModel {
     this.totalMonths = '03 (Three)',
     this.date = '',
     this.rating = '',
+    this.template = CertificateTemplates.classic,
+    this.includeSeal = true,
+    this.includeSignature = true,
   });
 
   factory CertificateModel.fromMap(Map<String, dynamic> map) {
