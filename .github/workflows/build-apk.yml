@@ -52,6 +52,17 @@ jobs:
           print(f"[OK] all {checked} APK assets byte-identical to the repo root")
           PY
 
+      - name: Free runner disk space
+        # The hosted runner runs out of disk during the Gradle build
+        # ("No space left on device"); drop toolchains this build never uses.
+        # The Android SDK is deliberately kept.
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+                      /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force || true
+          df -h /
+
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
