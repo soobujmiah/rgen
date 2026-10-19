@@ -185,9 +185,9 @@ class CertificatePdfService {
       );
     }
 
-    // Issue date, centred on the dotted rule after the printed "Date :" label.
+    // Issue date, centred on the dotted rule after the printed "Date :" label (optional).
     final String dateVal = data.date.trim();
-    if (dateVal.isNotEmpty) {
+    if (data.includeDate && dateVal.isNotEmpty) {
       final PdfFont font =
           _fittedFont(sansBoldBytes, dateVal, ScanLayout.dateWidth, ScanLayout.labelSize, 8);
       page.graphics.drawString(
@@ -251,7 +251,7 @@ class CertificatePdfService {
     // Rating: circle the chosen word of "Good/Satisfactory/Excellent".
     final Rect? mark = ScanLayout.ratingMark(data.rating);
     if (mark != null) {
-      page.graphics.drawEllipse(mark, pen: PdfPen(PdfColor(0, 0, 0), width: 1.1));
+      page.graphics.drawEllipse(mark, pen: PdfPen(PdfColor(0, 0, 0), width: 1.1 * ScanLayout.labelSize / 12));
     }
 
     final List<int> bytes = document.saveSync();
@@ -461,15 +461,20 @@ class CertificatePdfService {
 }
 
 /// Geometry of the UHFPO scan template in PDF points (A4 landscape).
-/// Measured on the 300 dpi background produced by tools/scan_template;
-/// regenerate both together.
+/// Measured on the 300 dpi working frame produced by tools/scan_template and
+/// mapped onto the final page (which shows the whole printed border) by the
+/// scale and offset the tool prints; regenerate both together.
 class ScanLayout {
+  static const double _s = 0.96154;
+  static const double _ox = 1.744;
+  static const double _oy = 11.081;
+
   static const String backgroundAsset = 'assets/certificate_scan/scan_background.jpg';
   static const String sealAsset = 'assets/certificate_scan/scan_seal.png';
   static const String signatureAsset = 'assets/certificate_scan/scan_signature.png';
 
-  static const Rect seal = Rect.fromLTWH(728.1, 44.9, 95.5, 96.6);
-  static const Rect signature = Rect.fromLTWH(566.0, 436.7, 112.0, 70.3);
+  static const Rect seal = Rect.fromLTWH(728.1 * _s + _ox, 44.9 * _s + _oy, 95.5 * _s, 96.6 * _s);
+  static const Rect signature = Rect.fromLTWH(566.0 * _s + _ox, 436.7 * _s + _oy, 112.0 * _s, 70.3 * _s);
 
   static const String serifItalicAsset = 'assets/fonts/LiberationSerif-Italic.ttf';
   static const String serifBoldItalicAsset = 'assets/fonts/LiberationSerif-BoldItalic.ttf';
@@ -483,33 +488,39 @@ class ScanLayout {
       baseline - ascent * fontSize;
 
   /// Sizes matched to the scan (text widths measured against the original).
-  static const double labelSize = 12;
-  static const double cellSize = 15;
+  static const double labelSize = 12 * _s;
+  static const double cellSize = 15 * _s;
 
-  static const double serialLeft = 115.2;
-  static const double serialBaseline = 157.4;
+  static const double serialLeft = 115.2 * _s + _ox;
+  static const double serialBaseline = 157.4 * _s + _oy;
 
-  static const double dateLeft = 669.7;
-  static const double dateWidth = 82.8;
-  static const double dateBaseline = 167.9;
+  static const double dateLeft = 669.7 * _s + _ox;
+  static const double dateWidth = 82.8 * _s;
+  static const double dateBaseline = 167.9 * _s + _oy;
 
-  static const double paragraphLeft = 56.9;
-  static const double paragraphWidth = 759.4;
-  static const double paragraphBaseline = 207.3;
-  static const double paragraphLeading = 19.91;
-  static const double paragraphSize = 15;
-  static const double paragraphMinSize = 11;
+  static const double paragraphLeft = 56.9 * _s + _ox;
+  static const double paragraphWidth = 759.4 * _s;
+  static const double paragraphBaseline = 207.3 * _s + _oy;
+  static const double paragraphLeading = 19.91 * _s;
+  static const double paragraphSize = 15 * _s;
+  static const double paragraphMinSize = 11 * _s;
   static const int paragraphMaxLines = 4;
 
   /// Vertical rules of the table (left edge of Placement, From, To, Months, end of Months).
-  static const List<double> tableColumns = [51.6, 219.6, 314.9, 409.5, 477.6];
-  static const double tableTop = 326.1;
-  static const double tableBottom = 370.0;
-  static const double cellPadding = 3;
+  static const List<double> tableColumns = [
+    51.6 * _s + _ox,
+    219.6 * _s + _ox,
+    314.9 * _s + _ox,
+    409.5 * _s + _ox,
+    477.6 * _s + _ox,
+  ];
+  static const double tableTop = 326.1 * _s + _oy;
+  static const double tableBottom = 370.0 * _s + _oy;
+  static const double cellPadding = 3 * _s;
 
-  static const Rect _good = Rect.fromLTWH(327.8, 396.8, 39.5, 24.0);
-  static const Rect _satisfactory = Rect.fromLTWH(364.3, 396.8, 73.1, 24.0);
-  static const Rect _excellent = Rect.fromLTWH(435.8, 396.8, 59.6, 24.0);
+  static const Rect _good = Rect.fromLTWH(327.8 * _s + _ox, 396.8 * _s + _oy, 39.5 * _s, 24.0 * _s);
+  static const Rect _satisfactory = Rect.fromLTWH(364.3 * _s + _ox, 396.8 * _s + _oy, 73.1 * _s, 24.0 * _s);
+  static const Rect _excellent = Rect.fromLTWH(435.8 * _s + _ox, 396.8 * _s + _oy, 59.6 * _s, 24.0 * _s);
 
   /// Ellipse around the printed word for [rating], or null when none matches
   /// ("Very Good" has no printed word on this template).

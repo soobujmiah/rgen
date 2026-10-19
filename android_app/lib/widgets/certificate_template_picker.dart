@@ -10,11 +10,13 @@ class CertificateTemplatePicker extends StatelessWidget {
   final bool includeSeal;
   final bool includeSignature;
   final bool includeSerial;
+  final bool includeDate;
   final bool enabled;
   final ValueChanged<String> onTemplateChanged;
   final ValueChanged<bool> onSealChanged;
   final ValueChanged<bool> onSignatureChanged;
   final ValueChanged<bool> onSerialChanged;
+  final ValueChanged<bool> onDateChanged;
 
   const CertificateTemplatePicker({
     super.key,
@@ -22,10 +24,12 @@ class CertificateTemplatePicker extends StatelessWidget {
     required this.includeSeal,
     required this.includeSignature,
     required this.includeSerial,
+    required this.includeDate,
     required this.onTemplateChanged,
     required this.onSealChanged,
     required this.onSignatureChanged,
     required this.onSerialChanged,
+    required this.onDateChanged,
     this.enabled = true,
   });
 
@@ -78,6 +82,14 @@ class CertificateTemplatePicker extends StatelessWidget {
                 subtitle: const Text('Off: "SL. No:" is left blank to fill by hand'),
                 value: includeSerial,
                 onChanged: enabled ? onSerialChanged : null,
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: const Text('Print date'),
+                subtitle: const Text('Off: the dotted line is left blank to fill by hand'),
+                value: includeDate,
+                onChanged: enabled ? onDateChanged : null,
               ),
             ],
           ],

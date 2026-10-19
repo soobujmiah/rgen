@@ -9,6 +9,7 @@ CertificateModel _student({
   bool seal = true,
   bool signature = true,
   bool serial = true,
+  bool date = true,
   String rating = '',
   String name = 'Mst. Test Student',
 }) =>
@@ -25,6 +26,7 @@ CertificateModel _student({
       includeSeal: seal,
       includeSignature: signature,
       includeSerial: serial,
+      includeDate: date,
     );
 
 void main() {
@@ -62,6 +64,16 @@ void main() {
       expect(doc.pages.count, 1);
       doc.dispose();
       expect(_student().includeSerial, isTrue);
+    });
+
+    test('the printed date can be switched off', () async {
+      final withDate = await CertificatePdfService.generatePdf(_student());
+      final noDate = await CertificatePdfService.generatePdf(_student(date: false));
+      final doc = PdfDocument(inputBytes: noDate);
+      expect(doc.pages.count, 1);
+      doc.dispose();
+      expect(withDate.length, greaterThan(noDate.length));
+      expect(_student().includeDate, isTrue);
     });
 
     test('a very long name still fits on one page', () async {
