@@ -1,0 +1,16 @@
+event_id: build-ca9a4fc6a326-39212735969-1
+repository: soobujmiah/rgen
+commit: ca9a4fc6a3263dd9c459b63715ba88ca9efd4284
+kind: build
+occurred_at: '2026-10-19T06:58:13Z'
+run_id: '39212735969'
+run_attempt: '1'
+status: unknown
+conclusion: cancelled
+workflow_name: Build Android Release APK
+workflow_id: '332856989'
+event_type: workflow_dispatch
+started_at: '2026-10-19T06:55:23Z'
+completed_at: '2026-10-19T06:58:13Z'
+actor: soobujmiah
+run_url: https://github.com/soobujmiah/rgen/actions/runs/39212735969

@@ -1,48 +1,48 @@
 schema_version: 1
 project_id: rgen
 repository: soobujmiah/rgen
-generated_at: '2026-10-19T06:45:59Z'
+generated_at: '2026-10-19T06:58:13Z'
 generated_by: tools/repo_knowledge collect
-version: f59a46c
+version: ca9a4fc
 head:
-  commit: f59a46cf9e9d83964539ef2107ed1f3e8c2a2a33
+  commit: ca9a4fc6a3263dd9c459b63715ba88ca9efd4284
   branch: main
-  committed_at: '2026-10-19T06:33:51Z'
+  committed_at: '2026-10-19T06:46:20Z'
 phases:
   source: not_configured
   completed: []
   active: null
   next: null
 build:
-  status: failed
-  run_id: '39210646330'
-  commit: f59a46cf9e9d83964539ef2107ed1f3e8c2a2a33
+  status: unknown
+  run_id: '39212735969'
+  commit: ca9a4fc6a3263dd9c459b63715ba88ca9efd4284
   run_attempt: '1'
-  at: '2026-10-19T06:45:59Z'
+  at: '2026-10-19T06:58:13Z'
   timestamp_source: ci
-  conclusion: failure
+  conclusion: cancelled
   workflow_name: Build Android Release APK
   workflow_id: '332856989'
-  event_type: push
-  started_at: '2026-10-19T06:33:56Z'
-  completed_at: '2026-10-19T06:45:59Z'
+  event_type: workflow_dispatch
+  started_at: '2026-10-19T06:55:23Z'
+  completed_at: '2026-10-19T06:58:13Z'
   actor: soobujmiah
-  run_url: https://github.com/soobujmiah/rgen/actions/runs/39210646330
+  run_url: https://github.com/soobujmiah/rgen/actions/runs/39212735969
 test:
   status: passed
-  run_id: '39210646330'
-  commit: f59a46cf9e9d83964539ef2107ed1f3e8c2a2a33
+  run_id: '39212735969'
+  commit: ca9a4fc6a3263dd9c459b63715ba88ca9efd4284
   run_attempt: '1'
-  at: '2026-10-19T06:36:12Z'
+  at: '2026-10-19T06:57:44Z'
   timestamp_source: ci
   conclusion: success
   workflow_name: Build Android Release APK
   workflow_id: '332856989'
-  event_type: push
-  started_at: '2026-10-19T06:33:56Z'
-  completed_at: '2026-10-19T06:45:59Z'
+  event_type: workflow_dispatch
+  started_at: '2026-10-19T06:55:23Z'
+  completed_at: '2026-10-19T06:58:13Z'
   actor: soobujmiah
-  run_url: https://github.com/soobujmiah/rgen/actions/runs/39210646330
+  run_url: https://github.com/soobujmiah/rgen/actions/runs/39212735969
   summary: 'Build Android Release APK: Run Dart tests'
 last_successful_build:
   commit: 9cd0e0263c80e41b19229932e1f0f57a3f2ed231
@@ -54,5 +54,5 @@ last_failed_build:
   run_id: '39210646330'
 sync:
   status: ok
-  last_synced_at: '2026-10-19T06:45:59Z'
+  last_synced_at: '2026-10-19T06:58:13Z'
   source: ci
