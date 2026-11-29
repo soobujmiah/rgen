@@ -45,7 +45,7 @@ class RoutinePdfService {
       dateText,
       font,
       brush: PdfBrushes.black,
-      bounds: const Rect.fromLTWH(550.0, 137.64, 253.0, 22.0),
+      bounds: const Rect.fromLTWH(550.0, 137.64, 253.0, 28.0),
       format: PdfStringFormat(alignment: PdfTextAlignment.right),
     );
 
@@ -83,14 +83,14 @@ class RoutinePdfService {
         dateText,
         dateFont,
         brush: PdfBrushes.black,
-        bounds: const Rect.fromLTWH(550.0, 137.64, 253.0, 22.0),
+        bounds: const Rect.fromLTWH(550.0, 137.64, 253.0, 28.0),
         format: PdfStringFormat(alignment: PdfTextAlignment.right),
       );
 
       // Exact y positions inside Friday & Saturday Day cells of assets/routine_template.pdf
       const dayDateRects = [
-        Rect.fromLTWH(34.0, 236.0, 106.0, 18.0),
-        Rect.fromLTWH(34.0, 321.0, 106.0, 18.0),
+        Rect.fromLTWH(34.0, 236.0, 106.0, 20.0),
+        Rect.fromLTWH(34.0, 321.0, 106.0, 20.0),
       ];
       final classDateFont = PdfTrueTypeFont(serifRegBytes, 10.0);
       for (var i = 0; i < routine.rows.length && i < dayDateRects.length; i++) {
@@ -134,7 +134,7 @@ class RoutinePdfService {
         dateText,
         serifReg(15.98),
         brush: PdfBrushes.black,
-        bounds: const Rect.fromLTWH(550.0, 137.64, 253.0, 22.0),
+        bounds: const Rect.fromLTWH(550.0, 137.64, 253.0, 28.0),
         format: PdfStringFormat(alignment: PdfTextAlignment.right),
       );
 
@@ -236,7 +236,7 @@ class RoutinePdfService {
     );
 
     const bottomMargin = 28.0;
-    const footerReserve = 162.0;
+    const footerReserve = 178.0;
 
     for (var i = 0; i < routine.rows.length; i++) {
       final row = routine.rows[i];
@@ -275,7 +275,7 @@ class RoutinePdfService {
       );
     }
 
-    if (cursorY + 145 > pageH - 12) {
+    if (cursorY + 165 > pageH - 12) {
       page = doc.pages.add();
       cursorY = 40.0;
     }
@@ -285,7 +285,7 @@ class RoutinePdfService {
       routine,
       marginX: marginX,
       contentW: contentW,
-      startY: math.max(cursorY + 16.0, 368.0).clamp(cursorY + 12.0, pageH - 165.0),
+      startY: math.min(pageH - 165.0, math.max(cursorY + 16.0, 368.0)),
       serifBold: serifBold,
     );
 
@@ -333,59 +333,59 @@ class RoutinePdfService {
     required PdfFont Function(double) serifReg,
     required PdfFont Function(double) serifBold,
   }) async {
-    var y = 28.0;
+    var y = 26.0;
     await _drawSmartText(
       graphics,
       routine.instituteName,
-      rect: Rect.fromLTWH(marginX, y, contentW, 28),
+      rect: Rect.fromLTWH(marginX, y, contentW, 34),
       fontSize: 23.0,
       bold: true,
       alignment: PdfTextAlignment.center,
       serifReg: serifReg,
       serifBold: serifBold,
     );
-    y += 30.0;
+    y += 33.0;
 
     if (routine.instituteLocation.trim().isNotEmpty) {
       await _drawSmartText(
         graphics,
         routine.instituteLocation,
-        rect: Rect.fromLTWH(marginX, y, contentW, 21),
+        rect: Rect.fromLTWH(marginX, y, contentW, 24),
         fontSize: 15.5,
         bold: false,
         alignment: PdfTextAlignment.center,
         serifReg: serifReg,
         serifBold: serifBold,
       );
-      y += 21.0;
+      y += 23.0;
     }
 
     if (routine.routineTitle.trim().isNotEmpty) {
       await _drawSmartText(
         graphics,
         routine.routineTitle,
-        rect: Rect.fromLTWH(marginX, y, contentW, 21),
+        rect: Rect.fromLTWH(marginX, y, contentW, 24),
         fontSize: 15.5,
         bold: false,
         alignment: PdfTextAlignment.center,
         serifReg: serifReg,
         serifBold: serifBold,
       );
-      y += 21.0;
+      y += 23.0;
     }
 
     if (routine.courseTitle.trim().isNotEmpty) {
       await _drawSmartText(
         graphics,
         routine.courseTitle,
-        rect: Rect.fromLTWH(marginX, y, contentW, 22),
+        rect: Rect.fromLTWH(marginX, y, contentW, 24),
         fontSize: 15.5,
         bold: true,
         alignment: PdfTextAlignment.center,
         serifReg: serifReg,
         serifBold: serifBold,
       );
-      y += 22.0;
+      y += 24.0;
     }
 
     final cleanDate = routine.publishingDate.trim();
@@ -398,7 +398,7 @@ class RoutinePdfService {
     await _drawSmartText(
       graphics,
       dateLine,
-      rect: Rect.fromLTWH(marginX, y + 2, contentW, 22),
+      rect: Rect.fromLTWH(marginX, y + 2, contentW, 24),
       fontSize: 15.0,
       bold: false,
       alignment: PdfTextAlignment.right,
@@ -406,7 +406,7 @@ class RoutinePdfService {
       serifBold: serifBold,
     );
 
-    return math.max(158.0, y + 28.0);
+    return math.max(160.0, y + 28.0);
   }
 
   static Future<double> _drawTableHeader(
@@ -481,7 +481,7 @@ class RoutinePdfService {
       await _drawSmartText(
         graphics,
         row.dayName,
-        rect: Rect.fromLTWH(x + 4, midY - 19, dayColW - 8, 18),
+        rect: Rect.fromLTWH(x + 4, midY - 21, dayColW - 8, 20),
         fontSize: 12.0,
         bold: true,
         alignment: PdfTextAlignment.center,
@@ -491,7 +491,7 @@ class RoutinePdfService {
       await _drawSmartText(
         graphics,
         row.classDate,
-        rect: Rect.fromLTWH(x + 4, midY + 1, dayColW - 8, 18),
+        rect: Rect.fromLTWH(x + 4, midY + 1, dayColW - 8, 20),
         fontSize: 10.0,
         bold: false,
         colorArgb: 0xFF1E3A8A,
@@ -583,7 +583,7 @@ class RoutinePdfService {
         graphics,
         entry.text,
         rect: Rect.fromLTWH(rect.left, y, rect.width, lineHeight),
-        fontSize: math.min(baseFontSize, lineHeight * 0.82),
+        fontSize: math.min(baseFontSize, lineHeight / 1.45),
         minFontSize: 5.5,
         bold: entry.bold,
         colorArgb: entry.colorArgb,
@@ -719,7 +719,8 @@ class RoutinePdfService {
     var currentSize = fontSize;
     var font = bold ? serifBold(currentSize) : serifReg(currentSize);
     while (currentSize > minFontSize &&
-        font.measureString(text).width > rect.width) {
+        (font.measureString(text).width > rect.width ||
+            font.height > rect.height)) {
       currentSize -= 0.5;
       font = bold ? serifBold(currentSize) : serifReg(currentSize);
     }

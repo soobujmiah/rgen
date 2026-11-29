@@ -235,7 +235,8 @@ class BengaliPdfTextRenderer {
     if (autoFit) {
       while (size > minFontSize &&
           !multiline &&
-          font.measureString(text).width > rect.width) {
+          (font.measureString(text).width > rect.width ||
+              font.height > rect.height)) {
         size -= 0.5;
         font = PdfTrueTypeFont(fontBytes, size);
       }

@@ -460,7 +460,8 @@ class CustomPdfService {
     double lineHeight = 1.2,
   }) {
     if (!multiline && !text.contains('\n')) {
-      return font.measureString(text).width <= rect.width;
+      return font.measureString(text).width <= rect.width &&
+          font.height <= rect.height;
     }
     final words = text.split(RegExp(r'\s+'));
     var lines = 1;
@@ -714,7 +715,7 @@ class CustomPdfService {
       return;
     }
 
-    final textH = math.min(14.0, rect.height * 0.26);
+    final textH = math.min(16.0, rect.height * 0.28);
     final codeRect = Rect.fromLTWH(
       rect.left,
       rect.top,
@@ -729,7 +730,14 @@ class CustomPdfService {
     );
     _drawCode(graphics, codeRect, value, qr: false, element: element);
     final fontBytes = await _bundleFont('assets/fonts/NotoSans-Regular.ttf');
-    final font = PdfTrueTypeFont(fontBytes, math.max(6.0, textH * 0.78));
+    var labelSize = math.max(5.0, (textH - 1.0) / 1.45);
+    var font = PdfTrueTypeFont(fontBytes, labelSize);
+    while (labelSize > 5.0 &&
+        (font.height > labelRect.height ||
+            font.measureString(value).width > labelRect.width)) {
+      labelSize = math.max(5.0, labelSize - 0.5);
+      font = PdfTrueTypeFont(fontBytes, labelSize);
+    }
     graphics.drawString(
       value,
       font,
