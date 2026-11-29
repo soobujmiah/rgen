@@ -31,7 +31,6 @@ class _HomeScreenState extends State<HomeScreen> {
                       : Icons.brightness_auto,
             ),
             onPressed: () {
-              // Cycle: system -> light -> dark -> system
               if (themeService.mode == ThemeMode.system) {
                 setState(() => themeService.setMode(ThemeMode.light));
               } else if (themeService.mode == ThemeMode.light) {
@@ -51,56 +50,74 @@ class _HomeScreenState extends State<HomeScreen> {
           _buildActionCard(
             context: context,
             title: 'Custom Template Studio — PRO',
-            subtitle: 'Import PDF/images, scan, OCR, design fields and generate CSV/XLSX batches',
+            subtitle:
+                'Full visual editor + Single & Multi (Bulk) PDF / ZIP / Image generation',
             icon: Icons.dashboard_customize_outlined,
             color: Colors.deepPurple.shade700,
             onTap: () => Navigator.push(
               context,
-              MaterialPageRoute(builder: (context) => const CustomTemplateHomeScreen()),
+              MaterialPageRoute(
+                builder: (context) => const CustomTemplateHomeScreen(),
+              ),
             ),
           ),
           const SizedBox(height: 20),
-          const Text('Official Generators', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          const Text(
+            'Official Generators',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          ),
           const SizedBox(height: 12),
           _buildActionCard(
             context: context,
-            title: 'Internship Certificate — Single & Bulk Inside',
-            subtitle: 'Single + Bulk CSV inside same form, select rows, merged PDF or separate',
+            title: 'Internship Certificate — Single & Bulk',
+            subtitle:
+                'Official certificate design • CSV/XLSX bulk, merged/separate PDF & images',
             icon: Icons.school_outlined,
             color: Colors.blue.shade700,
             onTap: () => Navigator.push(
               context,
-              MaterialPageRoute(builder: (context) => const CertificateFormScreen()),
+              MaterialPageRoute(
+                builder: (context) => const CertificateFormScreen(),
+              ),
             ),
           ),
           const SizedBox(height: 12),
           _buildActionCard(
             context: context,
-            title: 'Class Routine Generator',
-            subtitle: 'Update publishing date and export official class routine',
+            title: 'Class Routine Designer',
+            subtitle:
+                'Official routine template + optional class dates, slots, notice & CSV schedule',
             icon: Icons.calendar_month_outlined,
             color: Colors.indigo.shade700,
             onTap: () => Navigator.push(
               context,
-              MaterialPageRoute(builder: (context) => const RoutineFormScreen()),
+              MaterialPageRoute(
+                builder: (context) => const RoutineFormScreen(),
+              ),
             ),
           ),
           const SizedBox(height: 12),
           _buildActionCard(
             context: context,
-            title: 'Testimonial — Single & Bulk Inside',
-            subtitle: 'Single + Bulk CSV inside same form, selectable, merged or separate PDFs',
+            title: 'Testimonial — Single & Bulk',
+            subtitle:
+                'Official testimonial design • CSV/XLSX bulk, merged/separate PDF & images',
             icon: Icons.workspace_premium_outlined,
             color: Colors.deepPurple.shade700,
             onTap: () => Navigator.push(
               context,
-              MaterialPageRoute(builder: (context) => const TestimonialFormScreen()),
+              MaterialPageRoute(
+                builder: (context) => const TestimonialFormScreen(),
+              ),
             ),
           ),
           const SizedBox(height: 24),
           Card(
             elevation: 0,
-            color: Theme.of(context).colorScheme.surfaceVariant.withOpacity(0.5),
+            color: Theme.of(context)
+                .colorScheme
+                .surfaceContainerHighest
+                .withValues(alpha: 0.5),
             child: const Padding(
               padding: EdgeInsets.all(12),
               child: Row(
@@ -145,7 +162,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 SizedBox(width: 8),
                 Text(
                   'RGEN Pro',
-                  style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ],
             ),
@@ -181,7 +202,7 @@ class _HomeScreenState extends State<HomeScreen> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: color.withOpacity(0.1),
+                  color: color.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(icon, color: color, size: 28),
@@ -191,9 +212,21 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    ),
                     const SizedBox(height: 2),
-                    Text(subtitle, style: TextStyle(color: Colors.grey.shade600, fontSize: 12)),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        color: Colors.grey.shade600,
+                        fontSize: 12,
+                      ),
+                    ),
                   ],
                 ),
               ),

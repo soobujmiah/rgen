@@ -7,12 +7,14 @@ import 'package:image/image.dart' as img;
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 
 import '../models/custom_template.dart';
+import 'bengali_pdf_text.dart';
 
 /// Vector-first renderer for RGEN Pro custom templates.
 ///
-/// Imported PDFs are placed as PDF templates (never screenshots), text and
-/// shapes stay vector, fonts are embedded, and raster assets retain their
-/// original bytes until the final PDF is serialized.
+/// Imported PDFs are placed as PDF templates (never screenshots), Latin text
+/// and shapes stay vector, Bengali/mixed strings render cleanly with HarfBuzz
+/// shaping via [BengaliPdfTextRenderer], and raster assets preserve original
+/// bytes until the final PDF is serialized.
 class CustomPdfService {
   static final Map<String, Uint8List> _bundleFontCache = {};
 
@@ -21,119 +23,168 @@ class CustomPdfService {
     Map<String, String> data, {
     int batchIndex = 0,
   }) async {
+    return renderBatchMerged(
+      template,
+      [data],
+      startBatchIndex: batchIndex,
+    );
+  }
+
+  /// Renders one or more records into a single combined vector PDF document.
+  static Future<Uint8List> renderBatchMerged(
+    CustomTemplate template,
+    List<Map<String, String>> records, {
+    int startBatchIndex = 0,
+  }) async {
     if (template.pages.isEmpty) throw StateError('Template has no pages.');
+    if (records.isEmpty) throw ArgumentError('At least one record is required.');
+
     final output = PdfDocument();
     output.pageSettings.margins.all = 0;
     final sourcePdfs = <String, PdfDocument>{};
 
     try {
-      for (final definition in template.pages) {
-        output.pageSettings.size = Size(
-          definition.widthPoints,
-          definition.heightPoints,
-        );
-        final page = output.pages.add();
-        final pageRect = Rect.fromLTWH(
-          0,
-          0,
-          definition.widthPoints,
-          definition.heightPoints,
-        );
+      for (var r = 0; r < records.length; r++) {
+        final data = records[r];
+        final batchIndex = startBatchIndex + r;
 
-        final shouldDrawBackground = !definition.hideBackground;
-
-        if (shouldDrawBackground) {
-          if (definition.backgroundType == StudioBackgroundType.pdf &&
-              definition.backgroundPath.isNotEmpty) {
-            final path = template.resolvePath(definition.backgroundPath);
-            final source = sourcePdfs[path] ??= PdfDocument(
-              inputBytes: await File(path).readAsBytes(),
-            );
-            if (definition.sourcePageIndex < source.pages.count) {
-              final background = source.pages[definition.sourcePageIndex]
-                  .createTemplate();
-              if (definition.backgroundOpacity < 0.99) {
-                final state = page.graphics.save();
-                page.graphics.setTransparency(definition.backgroundOpacity);
-                page.graphics.drawPdfTemplate(
-                  background,
-                  Offset.zero,
-                  pageRect.size,
-                );
-                page.graphics.restore(state);
-              } else {
-                page.graphics.drawPdfTemplate(
-                  background,
-                  Offset.zero,
-                  pageRect.size,
-                );
-              }
-            }
-          } else if (definition.backgroundType ==
-                  StudioBackgroundType.image &&
-              definition.backgroundPath.isNotEmpty) {
-            final path = template.resolvePath(definition.backgroundPath);
-            if (await File(path).exists()) {
-              final bytes = await File(path).readAsBytes();
-              final decoded = img.decodeImage(bytes);
-              if (decoded != null && decoded.width > 0 && decoded.height > 0) {
-                final scale = math.min(
-                  pageRect.width / decoded.width,
-                  pageRect.height / decoded.height,
-                );
-                final w = decoded.width * scale;
-                final h = decoded.height * scale;
-                final containRect = Rect.fromLTWH(
-                  pageRect.left + (pageRect.width - w) / 2,
-                  pageRect.top + (pageRect.height - h) / 2,
-                  w,
-                  h,
-                );
-                if (definition.backgroundOpacity < 0.99) {
-                  final state = page.graphics.save();
-                  page.graphics.setTransparency(definition.backgroundOpacity);
-                  page.graphics.drawImage(PdfBitmap(bytes), containRect);
-                  page.graphics.restore(state);
-                } else {
-                  page.graphics.drawImage(PdfBitmap(bytes), containRect);
-                }
-              } else {
-                page.graphics.drawImage(PdfBitmap(bytes), pageRect);
-              }
-            }
-          }
-        }
-
-        // Perfect replica: white cover with padding 4.5 to prevent double layer
-        if (definition.hideOriginalText && shouldDrawBackground) {
-          for (final element in definition.elements) {
-            if (element.type.isTextLike) {
-              final padding = 4.5;
-              final r = Rect.fromLTWH(
-                (element.x * definition.widthPoints) - padding,
-                (element.y * definition.heightPoints) - padding,
-                (element.width * definition.widthPoints) + padding * 2,
-                (element.height * definition.heightPoints) + padding * 2,
-              );
-              page.graphics.drawRectangle(
-                bounds: r,
-                brush: PdfSolidBrush(PdfColor(255, 255, 255)),
-                pen: PdfPen(PdfColor(255, 255, 255), width: 0.5),
-              );
-            }
-          }
-        }
-
-        for (final element in definition.elements) {
-          if (element.hidden) continue;
-          await _drawElement(
-            page.graphics,
-            definition,
-            element,
-            template,
-            data,
-            batchIndex,
+        for (final definition in template.pages) {
+          output.pageSettings.size = Size(
+            definition.widthPoints,
+            definition.heightPoints,
           );
+          final page = output.pages.add();
+          final pageRect = Rect.fromLTWH(
+            0,
+            0,
+            definition.widthPoints,
+            definition.heightPoints,
+          );
+
+          // Page background color (supports white, ivory, dark banners, etc.)
+          if (definition.backgroundColorArgb != 0xFFFFFFFF &&
+              ((definition.backgroundColorArgb >> 24) & 0xFF) > 0) {
+            page.graphics.drawRectangle(
+              bounds: pageRect,
+              brush: PdfSolidBrush(_pdfColor(definition.backgroundColorArgb)),
+            );
+          }
+
+          final shouldDrawBackground = !definition.hideBackground;
+
+          if (shouldDrawBackground) {
+            if (definition.backgroundType == StudioBackgroundType.pdf &&
+                definition.backgroundPath.isNotEmpty) {
+              final path = template.resolvePath(definition.backgroundPath);
+              if (await File(path).exists()) {
+                final source = sourcePdfs[path] ??= PdfDocument(
+                  inputBytes: await File(path).readAsBytes(),
+                );
+                if (definition.sourcePageIndex < source.pages.count) {
+                  final background =
+                      source.pages[definition.sourcePageIndex].createTemplate();
+                  if (definition.backgroundOpacity < 0.99) {
+                    final state = page.graphics.save();
+                    page.graphics.setTransparency(definition.backgroundOpacity);
+                    page.graphics.drawPdfTemplate(
+                      background,
+                      Offset.zero,
+                      pageRect.size,
+                    );
+                    page.graphics.restore(state);
+                  } else {
+                    page.graphics.drawPdfTemplate(
+                      background,
+                      Offset.zero,
+                      pageRect.size,
+                    );
+                  }
+                }
+              }
+            } else if (definition.backgroundType ==
+                    StudioBackgroundType.image &&
+                definition.backgroundPath.isNotEmpty) {
+              final path = template.resolvePath(definition.backgroundPath);
+              if (await File(path).exists()) {
+                final bytes = await File(path).readAsBytes();
+                final decoded = img.decodeImage(bytes);
+                if (decoded != null &&
+                    decoded.width > 0 &&
+                    decoded.height > 0) {
+                  final scale = math.min(
+                    pageRect.width / decoded.width,
+                    pageRect.height / decoded.height,
+                  );
+                  final w = decoded.width * scale;
+                  final h = decoded.height * scale;
+                  final containRect = Rect.fromLTWH(
+                    pageRect.left + (pageRect.width - w) / 2,
+                    pageRect.top + (pageRect.height - h) / 2,
+                    w,
+                    h,
+                  );
+                  if (definition.backgroundOpacity < 0.99) {
+                    final state = page.graphics.save();
+                    page.graphics.setTransparency(definition.backgroundOpacity);
+                    page.graphics.drawImage(PdfBitmap(bytes), containRect);
+                    page.graphics.restore(state);
+                  } else {
+                    page.graphics.drawImage(PdfBitmap(bytes), containRect);
+                  }
+                } else {
+                  page.graphics.drawImage(PdfBitmap(bytes), pageRect);
+                }
+              }
+            }
+          }
+
+          if (definition.showPageBorder && definition.pageBorderWidth > 0) {
+            final m = definition.pageBorderMargin.clamp(2.0, 100.0);
+            if (pageRect.width > m * 2 && pageRect.height > m * 2) {
+              page.graphics.drawRectangle(
+                bounds: Rect.fromLTWH(
+                  m,
+                  m,
+                  pageRect.width - m * 2,
+                  pageRect.height - m * 2,
+                ),
+                pen: PdfPen(
+                  _pdfColor(definition.pageBorderColorArgb),
+                  width: definition.pageBorderWidth,
+                ),
+              );
+            }
+          }
+
+          if (definition.hideOriginalText && shouldDrawBackground) {
+            for (final element in definition.elements) {
+              if (element.type.isTextLike) {
+                const pad = 4.0;
+                final rRect = Rect.fromLTWH(
+                  math.max(0.0, (element.x * definition.widthPoints) - pad),
+                  math.max(0.0, (element.y * definition.heightPoints) - pad),
+                  (element.width * definition.widthPoints) + pad * 2,
+                  (element.height * definition.heightPoints) + pad * 2,
+                );
+                page.graphics.drawRectangle(
+                  bounds: rRect,
+                  brush: PdfSolidBrush(PdfColor(255, 255, 255)),
+                );
+              }
+            }
+          }
+
+          for (final element in definition.elements) {
+            if (element.hidden) continue;
+            await _drawElement(
+              page.graphics,
+              definition,
+              element,
+              template,
+              data,
+              batchIndex,
+            );
+          }
         }
       }
       return Uint8List.fromList(output.saveSync());
@@ -181,9 +232,18 @@ class CustomPdfService {
         case StudioElementType.multilineText:
         case StudioElementType.date:
         case StudioElementType.serial:
+          _drawBoxDecoration(graphics, drawRect, element);
+          final innerRect = element.padding > 0
+              ? drawRect.deflate(
+                  math.min(
+                    element.padding,
+                    math.min(drawRect.width, drawRect.height) * 0.35,
+                  ),
+                )
+              : drawRect;
           await _drawText(
             graphics,
-            drawRect,
+            innerRect,
             element,
             template,
             element.resolveValue(data, batchIndex: batchIndex),
@@ -192,44 +252,59 @@ class CustomPdfService {
         case StudioElementType.image:
         case StudioElementType.photo:
         case StudioElementType.signature:
-          await _drawImage(graphics, drawRect, element, template, data);
+          _drawBoxDecoration(graphics, drawRect, element);
+          final inner = element.padding > 0
+              ? drawRect.deflate(
+                  math.min(
+                    element.padding,
+                    math.min(drawRect.width, drawRect.height) * 0.35,
+                  ),
+                )
+              : drawRect;
+          await _drawImage(graphics, inner, element, template, data);
           break;
         case StudioElementType.checkbox:
-          _drawCheckbox(graphics, drawRect, element.resolveValue(data));
+          _drawCheckbox(graphics, drawRect, element, element.resolveValue(data));
           break;
         case StudioElementType.qrCode:
-          _drawCode(graphics, drawRect, element.resolveValue(data), qr: true);
+          _drawCode(
+            graphics,
+            drawRect,
+            element.resolveValue(data, batchIndex: batchIndex),
+            qr: true,
+            element: element,
+          );
           break;
         case StudioElementType.barcode:
-          _drawCode(graphics, drawRect, element.resolveValue(data), qr: false);
+          await _drawBarcodeWithLabel(
+            graphics,
+            drawRect,
+            element.resolveValue(data, batchIndex: batchIndex),
+            element: element,
+            template: template,
+          );
           break;
         case StudioElementType.line:
+          final pen = _penFor(element);
           graphics.drawLine(
-            PdfPen(
-              _pdfColor(element.borderColorArgb),
-              width: element.borderWidth,
-            ),
+            pen,
             Offset(drawRect.left, drawRect.center.dy),
             Offset(drawRect.right, drawRect.center.dy),
           );
           break;
         case StudioElementType.rectangle:
-          graphics.drawRectangle(
-            bounds: drawRect,
-            pen: PdfPen(
-              _pdfColor(element.borderColorArgb),
-              width: element.borderWidth,
-            ),
+          _drawShapeRect(
+            graphics,
+            drawRect,
+            pen: element.borderWidth > 0 ? _penFor(element) : null,
             brush: _brushOrNull(element.fillColorArgb),
+            radius: element.borderRadius,
           );
           break;
         case StudioElementType.ellipse:
           graphics.drawEllipse(
             drawRect,
-            pen: PdfPen(
-              _pdfColor(element.borderColorArgb),
-              width: element.borderWidth,
-            ),
+            pen: element.borderWidth > 0 ? _penFor(element) : null,
             brush: _brushOrNull(element.fillColorArgb),
           );
           break;
@@ -239,6 +314,54 @@ class CustomPdfService {
     }
   }
 
+  static void _drawBoxDecoration(
+    PdfGraphics graphics,
+    Rect rect,
+    StudioElement element,
+  ) {
+    final hasFill = ((element.fillColorArgb >> 24) & 0xFF) > 0;
+    final hasBorder = element.borderWidth > 0;
+    if (!hasFill && !hasBorder) return;
+    _drawShapeRect(
+      graphics,
+      rect,
+      pen: hasBorder ? _penFor(element) : null,
+      brush: _brushOrNull(element.fillColorArgb),
+      radius: element.borderRadius,
+    );
+  }
+
+  static void _drawShapeRect(
+    PdfGraphics graphics,
+    Rect rect, {
+    PdfPen? pen,
+    PdfBrush? brush,
+    double radius = 0,
+  }) {
+    final maxR = math.min(rect.width, rect.height) / 2;
+    final r = radius.clamp(0.0, maxR);
+    if (r < 0.5) {
+      graphics.drawRectangle(bounds: rect, pen: pen, brush: brush);
+      return;
+    }
+    final d = r * 2;
+    final path = PdfPath();
+    path.addArc(Rect.fromLTWH(rect.left, rect.top, d, d), 180, 90);
+    path.addArc(Rect.fromLTWH(rect.right - d, rect.top, d, d), 270, 90);
+    path.addArc(Rect.fromLTWH(rect.right - d, rect.bottom - d, d, d), 0, 90);
+    path.addArc(Rect.fromLTWH(rect.left, rect.bottom - d, d, d), 90, 90);
+    path.closeFigure();
+    graphics.drawPath(path, pen: pen, brush: brush);
+  }
+
+  static PdfPen _penFor(StudioElement element) {
+    return PdfPen(
+      _pdfColor(element.borderColorArgb),
+      width: math.max(0.25, element.borderWidth),
+      dashStyle: element.dashed ? PdfDashStyle.dash : PdfDashStyle.solid,
+    );
+  }
+
   static Future<void> _drawText(
     PdfGraphics graphics,
     Rect rect,
@@ -246,7 +369,51 @@ class CustomPdfService {
     CustomTemplate template,
     String text,
   ) async {
-    if (text.isEmpty) return;
+    if (text.isEmpty || rect.width <= 1 || rect.height <= 1) return;
+
+    final alignment = switch (element.alignment) {
+      StudioTextAlignment.left => PdfTextAlignment.left,
+      StudioTextAlignment.center => PdfTextAlignment.center,
+      StudioTextAlignment.right => PdfTextAlignment.right,
+      StudioTextAlignment.justify => PdfTextAlignment.justify,
+    };
+    final vAlign = switch (element.verticalAlignment) {
+      StudioVerticalAlignment.top => PdfVerticalAlignment.top,
+      StudioVerticalAlignment.middle => PdfVerticalAlignment.middle,
+      StudioVerticalAlignment.bottom => PdfVerticalAlignment.bottom,
+    };
+
+    if (BengaliPdfTextRenderer.containsBengali(text) &&
+        element.fontFamily != 'custom') {
+      await BengaliPdfTextRenderer.draw(
+        graphics,
+        text,
+        rect: rect,
+        fontSize: element.fontSize,
+        minFontSize: element.minFontSize,
+        colorArgb: element.colorArgb,
+        bold: element.bold,
+        italic: element.italic,
+        multiline:
+            element.type == StudioElementType.multilineText ||
+            text.contains('\n'),
+        autoFit: element.autoFit,
+        alignment: alignment,
+        verticalAlignment: vAlign,
+      );
+      if (element.underline) {
+        graphics.drawLine(
+          PdfPen(
+            _pdfColor(element.colorArgb),
+            width: math.max(0.5, element.fontSize / 18),
+          ),
+          Offset(rect.left, rect.bottom - 1),
+          Offset(rect.right, rect.bottom - 1),
+        );
+      }
+      return;
+    }
+
     var size = element.fontSize;
     var font = await _fontFor(element, template, text, size);
     if (element.autoFit) {
@@ -256,19 +423,18 @@ class CustomPdfService {
             text,
             rect,
             element.type == StudioElementType.multilineText,
+            lineHeight: element.lineHeight,
           )) {
         size -= 0.5;
         font = await _fontFor(element, template, text, size);
       }
     }
+    final extraLineSpacing = math.max(0.0, (element.lineHeight - 1.15) * size);
     final format = PdfStringFormat(
-      alignment: switch (element.alignment) {
-        StudioTextAlignment.left => PdfTextAlignment.left,
-        StudioTextAlignment.center => PdfTextAlignment.center,
-        StudioTextAlignment.right => PdfTextAlignment.right,
-        StudioTextAlignment.justify => PdfTextAlignment.justify,
-      },
-      lineAlignment: PdfVerticalAlignment.middle,
+      alignment: alignment,
+      lineAlignment: vAlign,
+      characterSpacing: element.letterSpacing,
+      lineSpacing: extraLineSpacing,
     );
     graphics.drawString(
       text,
@@ -286,7 +452,13 @@ class CustomPdfService {
     }
   }
 
-  static bool _textFits(PdfFont font, String text, Rect rect, bool multiline) {
+  static bool _textFits(
+    PdfFont font,
+    String text,
+    Rect rect,
+    bool multiline, {
+    double lineHeight = 1.2,
+  }) {
     if (!multiline && !text.contains('\n')) {
       return font.measureString(text).width <= rect.width;
     }
@@ -304,7 +476,7 @@ class CustomPdfService {
         lineWidth += (lineWidth == 0 ? 0 : space) + width;
       }
     }
-    return lines * font.height * 1.15 <= rect.height;
+    return lines * font.height * math.max(1.0, lineHeight) <= rect.height;
   }
 
   static Future<PdfFont> _fontFor(
@@ -382,31 +554,107 @@ class CustomPdfService {
     final path = stored.startsWith('/') ? stored : template.resolvePath(stored);
     final file = File(path);
     if (!await file.exists()) return;
-    final bytes = await file.readAsBytes();
+    var bytes = await file.readAsBytes();
     final decoded = img.decodeImage(bytes);
-    var fitted = rect;
-    if (decoded != null && decoded.width > 0 && decoded.height > 0) {
-      final scale = math.min(
-        rect.width / decoded.width,
-        rect.height / decoded.height,
-      );
-      final width = decoded.width * scale;
-      final height = decoded.height * scale;
-      fitted = Rect.fromLTWH(
-        rect.left + (rect.width - width) / 2,
-        rect.top + (rect.height - height) / 2,
-        width,
-        height,
-      );
+    if (decoded == null || decoded.width <= 0 || decoded.height <= 0) {
+      graphics.drawImage(PdfBitmap(bytes), rect);
+      return;
     }
+
+    if (element.circularClip) {
+      final size = math.min(decoded.width, decoded.height);
+      final cropped = img.copyCrop(
+        decoded,
+        x: ((decoded.width - size) / 2).round(),
+        y: ((decoded.height - size) / 2).round(),
+        width: size,
+        height: size,
+      );
+      final rgba = cropped.numChannels < 4
+          ? cropped.convert(numChannels: 4)
+          : cropped;
+      final circle = img.copyCropCircle(rgba);
+      bytes = Uint8List.fromList(img.encodePng(circle));
+      final side = math.min(rect.width, rect.height);
+      final circleRect = Rect.fromLTWH(
+        rect.left + (rect.width - side) / 2,
+        rect.top + (rect.height - side) / 2,
+        side,
+        side,
+      );
+      graphics.drawImage(PdfBitmap(bytes), circleRect);
+      return;
+    }
+
+    if (element.imageFit == StudioImageFit.fill) {
+      graphics.drawImage(PdfBitmap(bytes), rect);
+      return;
+    }
+
+    if (element.imageFit == StudioImageFit.cover && rect.height > 0) {
+      final targetAspect = rect.width / rect.height;
+      final imgAspect = decoded.width / decoded.height;
+      int cropW = decoded.width;
+      int cropH = decoded.height;
+      int cropX = 0;
+      int cropY = 0;
+      if (imgAspect > targetAspect) {
+        cropW = (decoded.height * targetAspect).round().clamp(1, decoded.width);
+        cropX = ((decoded.width - cropW) / 2).round();
+      } else {
+        cropH = (decoded.width / targetAspect).round().clamp(1, decoded.height);
+        cropY = ((decoded.height - cropH) / 2).round();
+      }
+      final cropped = img.copyCrop(
+        decoded,
+        x: cropX,
+        y: cropY,
+        width: cropW,
+        height: cropH,
+      );
+      bytes = Uint8List.fromList(img.encodePng(cropped));
+      graphics.drawImage(PdfBitmap(bytes), rect);
+      return;
+    }
+
+    final scale = math.min(
+      rect.width / decoded.width,
+      rect.height / decoded.height,
+    );
+    final width = decoded.width * scale;
+    final height = decoded.height * scale;
+    final fitted = Rect.fromLTWH(
+      rect.left + (rect.width - width) / 2,
+      rect.top + (rect.height - height) / 2,
+      width,
+      height,
+    );
     graphics.drawImage(PdfBitmap(bytes), fitted);
   }
 
-  static void _drawCheckbox(PdfGraphics graphics, Rect rect, String value) {
+  static void _drawCheckbox(
+    PdfGraphics graphics,
+    Rect rect,
+    StudioElement element,
+    String value,
+  ) {
     final side = math.min(rect.width, rect.height);
-    final box = Rect.fromLTWH(rect.left, rect.top, side, side);
-    final pen = PdfPen(PdfColor(0, 0, 0), width: math.max(0.8, side / 30));
-    graphics.drawRectangle(bounds: box, pen: pen);
+    final box = Rect.fromLTWH(
+      rect.left + (rect.width - side) / 2,
+      rect.top + (rect.height - side) / 2,
+      side,
+      side,
+    );
+    final borderWidth =
+        element.borderWidth > 0 ? element.borderWidth : math.max(0.8, side / 24);
+    final pen = PdfPen(_pdfColor(element.borderColorArgb), width: borderWidth);
+    _drawShapeRect(
+      graphics,
+      box,
+      pen: pen,
+      brush: _brushOrNull(element.fillColorArgb),
+      radius: element.borderRadius,
+    );
     final checked = {
       '1',
       'true',
@@ -416,24 +664,97 @@ class CustomPdfService {
       'checked',
     }.contains(value.trim().toLowerCase());
     if (checked) {
-      graphics.drawLine(
-        pen,
-        Offset(box.left + side * 0.18, box.top + side * 0.52),
-        Offset(box.left + side * 0.42, box.bottom - side * 0.18),
-      );
-      graphics.drawLine(
-        pen,
-        Offset(box.left + side * 0.42, box.bottom - side * 0.18),
-        Offset(box.right - side * 0.12, box.top + side * 0.16),
-      );
+      final checkColor = _pdfColor(element.colorArgb);
+      if (element.checkboxStyle == StudioCheckboxStyle.solid) {
+        _drawShapeRect(
+          graphics,
+          box.deflate(side * 0.20),
+          brush: PdfSolidBrush(checkColor),
+          radius: math.max(0.0, element.borderRadius * 0.6),
+        );
+      } else if (element.checkboxStyle == StudioCheckboxStyle.cross) {
+        final p = PdfPen(checkColor, width: math.max(1.2, side / 10));
+        graphics.drawLine(
+          p,
+          Offset(box.left + side * 0.22, box.top + side * 0.22),
+          Offset(box.right - side * 0.22, box.bottom - side * 0.22),
+        );
+        graphics.drawLine(
+          p,
+          Offset(box.right - side * 0.22, box.top + side * 0.22),
+          Offset(box.left + side * 0.22, box.bottom - side * 0.22),
+        );
+      } else {
+        final checkPen = PdfPen(checkColor, width: math.max(1.2, side / 10));
+        graphics.drawLine(
+          checkPen,
+          Offset(box.left + side * 0.20, box.top + side * 0.54),
+          Offset(box.left + side * 0.43, box.bottom - side * 0.22),
+        );
+        graphics.drawLine(
+          checkPen,
+          Offset(box.left + side * 0.43, box.bottom - side * 0.22),
+          Offset(box.right - side * 0.16, box.top + side * 0.20),
+        );
+      }
     }
   }
+
+  static Future<void> _drawBarcodeWithLabel(
+    PdfGraphics graphics,
+    Rect rect,
+    String value, {
+    required StudioElement element,
+    required CustomTemplate template,
+  }) async {
+    if (value.trim().isEmpty) return;
+    if (!element.showBarcodeText ||
+        element.barcodeType == StudioBarcodeType.dataMatrix) {
+      _drawCode(graphics, rect, value, qr: false, element: element);
+      return;
+    }
+
+    final textH = math.min(14.0, rect.height * 0.26);
+    final codeRect = Rect.fromLTWH(
+      rect.left,
+      rect.top,
+      rect.width,
+      math.max(8.0, rect.height - textH - 2),
+    );
+    final labelRect = Rect.fromLTWH(
+      rect.left,
+      rect.bottom - textH,
+      rect.width,
+      textH,
+    );
+    _drawCode(graphics, codeRect, value, qr: false, element: element);
+    final fontBytes = await _bundleFont('assets/fonts/NotoSans-Regular.ttf');
+    final font = PdfTrueTypeFont(fontBytes, math.max(6.0, textH * 0.78));
+    graphics.drawString(
+      value,
+      font,
+      brush: PdfSolidBrush(_pdfColor(element.colorArgb)),
+      bounds: labelRect,
+      format: PdfStringFormat(
+        alignment: PdfTextAlignment.center,
+        lineAlignment: PdfVerticalAlignment.middle,
+      ),
+    );
+  }
+
+  static Barcode barcodeFor(StudioBarcodeType type) => switch (type) {
+    StudioBarcodeType.code128 => Barcode.code128(),
+    StudioBarcodeType.code39 => Barcode.code39(),
+    StudioBarcodeType.ean13 => Barcode.ean13(),
+    StudioBarcodeType.dataMatrix => Barcode.dataMatrix(),
+  };
 
   static void _drawCode(
     PdfGraphics graphics,
     Rect rect,
     String value, {
     required bool qr,
+    required StudioElement element,
   }) {
     if (value.trim().isEmpty) return;
     try {
@@ -441,20 +762,22 @@ class CustomPdfService {
       final height = qr ? width : math.max(100, (rect.height * 4).round());
       final canvas = img.Image(width: width, height: height);
       img.fill(canvas, color: img.ColorRgb8(255, 255, 255));
+      final bc = qr ? Barcode.qrCode() : barcodeFor(element.barcodeType);
       drawBarcode(
         canvas,
-        qr ? Barcode.qrCode() : Barcode.code128(),
+        bc,
         value,
         width: width,
         height: height,
+        color: ((element.colorArgb >> 24) & 0xFF) == 0
+            ? 0xFF000000
+            : element.colorArgb,
       );
       graphics.drawImage(
         PdfBitmap(Uint8List.fromList(img.encodePng(canvas))),
         rect,
       );
     } catch (_) {
-      // An invalid barcode value should not abort a batch. Draw a visible
-      // placeholder instead so the operator can identify the bad row.
       graphics.drawRectangle(
         bounds: rect,
         pen: PdfPen(PdfColor(200, 0, 0), width: 1),

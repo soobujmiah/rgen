@@ -1,56 +1,81 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:csv/csv.dart';
 import 'package:excel/excel.dart';
 
-/// Reads CSV and XLSX records for custom-template batch generation.
+/// Reads CSV and XLSX records for batch document generation.
 class StudioDataService {
   static Future<List<Map<String, String>>> readRows(String path) async {
     final lower = path.toLowerCase();
-    if (lower.endsWith('.xlsx')) return _readXlsx(path);
+    if (lower.endsWith('.xlsx')) return _readXlsxBytes(await File(path).readAsBytes());
     return _readCsv(path);
   }
 
-  static Future<List<Map<String, String>>> _readCsv(String path) async {
-    final content = await File(path).readAsString(encoding: utf8);
+  static Future<List<Map<String, String>>> readRowsFromBytes(
+    Uint8List bytes, {
+    String? extension,
+  }) async {
+    final ext = (extension ?? '').toLowerCase();
+    if (ext == 'xlsx' || ext == '.xlsx') {
+      return _readXlsxBytes(bytes);
+    }
+    return parseCsvContent(utf8.decode(bytes, allowMalformed: true));
+  }
+
+  /// Parses raw CSV text into normalized key-value row maps.
+  ///
+  /// Handles Windows CRLF, Unix LF, old Mac CR, UTF-8 BOM, and mixed headers.
+  static List<Map<String, String>> parseCsvContent(String content) {
+    final normalized = content
+        .replaceAll('\uFEFF', '')
+        .replaceAll('\r\n', '\n')
+        .replaceAll('\r', '\n');
     final rows = const CsvToListConverter(
       shouldParseNumbers: false,
-    ).convert(content);
+    ).convert(normalized, eol: '\n');
     if (rows.isEmpty) return [];
-    final headers = rows.first.map((v) => _header(v.toString())).toList();
+    final headers = rows.first.map((v) => normalizeHeader(v.toString())).toList();
     return _maps(
       headers,
       rows.skip(1).map((row) => row.map((e) => e.toString()).toList()),
     );
   }
 
-  static Future<List<Map<String, String>>> _readXlsx(String path) async {
-    final workbook = Excel.decodeBytes(await File(path).readAsBytes());
+  static Future<List<Map<String, String>>> _readCsv(String path) async {
+    final content = await File(path).readAsString(encoding: utf8);
+    return parseCsvContent(content);
+  }
+
+  static Future<List<Map<String, String>>> _readXlsxBytes(
+    List<int> bytes,
+  ) async {
+    final workbook = Excel.decodeBytes(bytes);
     if (workbook.tables.isEmpty) return [];
     final sheet = workbook.tables.values.first;
     if (sheet.rows.isEmpty) return [];
     final rows = sheet.rows
         .map((row) => row.map((cell) => _cellText(cell?.value)).toList())
         .toList();
-    final headers = rows.first.map(_header).toList();
+    final headers = rows.first.map(normalizeHeader).toList();
     return _maps(headers, rows.skip(1));
   }
 
   static String _cellText(CellValue? value) => switch (value) {
-    null => '',
-    TextCellValue() => value.value.toString(),
-    FormulaCellValue() => value.formula.toString(),
-    IntCellValue() => value.value.toString(),
-    DoubleCellValue() => value.value.toString(),
-    BoolCellValue() => value.value ? 'true' : 'false',
-    DateCellValue() =>
-      value.asDateTimeLocal().toIso8601String().split('T').first,
-    DateTimeCellValue() => value.asDateTimeLocal().toIso8601String(),
-    TimeCellValue() => value.asDuration().toString(),
-  };
+        null => '',
+        TextCellValue() => value.value.toString(),
+        FormulaCellValue() => value.formula.toString(),
+        IntCellValue() => value.value.toString(),
+        DoubleCellValue() => value.value.toString(),
+        BoolCellValue() => value.value ? 'true' : 'false',
+        DateCellValue() =>
+          value.asDateTimeLocal().toIso8601String().split('T').first,
+        DateTimeCellValue() => value.asDateTimeLocal().toIso8601String(),
+        TimeCellValue() => value.asDuration().toString(),
+      };
 
-  static String _header(String value) => value
+  static String normalizeHeader(String value) => value
       .replaceAll('\uFEFF', '')
       .trim()
       .toLowerCase()
