@@ -2,11 +2,11 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:image/image.dart' as img;
-import 'package:path_provider/path_provider.dart';
+import 'package:flutter_better_scanner/flutter_better_scanner.dart';
 
 import '../models/custom_template.dart';
 import '../services/custom_template_store.dart';
+import '../services/storage_service.dart';
 import 'custom_template_editor.dart';
 import 'custom_template_generate.dart';
 
@@ -34,7 +34,7 @@ class _CustomTemplateHomeScreenState extends State<CustomTemplateHomeScreen> {
   Future<void> _reload() async {
     setState(() => loading = true);
     try {
-      final list = await store.list();
+      final list = await store.listTemplates();
       if (mounted) setState(() => templates = list);
     } finally {
       if (mounted) setState(() => loading = false);
@@ -43,7 +43,7 @@ class _CustomTemplateHomeScreenState extends State<CustomTemplateHomeScreen> {
 
   Future<String?> _askName(String initial, String title) async {
     final controller = TextEditingController(text: initial);
-    return showDialog<String>(
+    final res = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(title),
@@ -67,6 +67,8 @@ class _CustomTemplateHomeScreenState extends State<CustomTemplateHomeScreen> {
         ],
       ),
     );
+    controller.dispose();
+    return (res == null || res.isEmpty) ? null : res;
   }
 
   Future<void> _newBlank() async {
@@ -176,57 +178,71 @@ class _CustomTemplateHomeScreenState extends State<CustomTemplateHomeScreen> {
       return;
     }
 
-    final width = (double.tryParse(wCtrl.text.trim()) ?? 595.28).clamp(72.0, 2000.0);
-    final height = (double.tryParse(hCtrl.text.trim()) ?? 841.89).clamp(72.0, 2000.0);
-    final t = await store.createBlank(
-      name: nameCtrl.text.trim(),
-      widthPoints: width,
-      heightPoints: height,
-    );
+    final width =
+        (double.tryParse(wCtrl.text.trim()) ?? 595.28).clamp(72.0, 2000.0);
+    final height =
+        (double.tryParse(hCtrl.text.trim()) ?? 841.89).clamp(72.0, 2000.0);
+    final name = nameCtrl.text.trim();
     nameCtrl.dispose();
     wCtrl.dispose();
     hCtrl.dispose();
+
+    final t = await store.createBlank(name, width: width, height: height);
+    if (!mounted) return;
     await _openEditor(t);
   }
 
-  Future<void> _importPdf() async {
+  Future<void> _importBackground({required bool pdfOnly}) async {
     try {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
-        allowedExtensions: ['pdf'],
+        allowedExtensions: pdfOnly
+            ? ['pdf']
+            : ['png', 'jpg', 'jpeg', 'webp', 'bmp'],
+        allowMultiple: !pdfOnly,
         withData: true,
       );
       if (result == null) return;
 
-      String? path = result.files.single.path;
-      if (path == null && result.files.single.bytes != null) {
-        final tempDir = await getTemporaryDirectory();
-        path =
-            '${tempDir.path}/picked_${DateTime.now().millisecondsSinceEpoch}_${result.files.single.name}';
-        await File(path).writeAsBytes(result.files.single.bytes!);
+      final paths = <String>[];
+      for (final file in result.files) {
+        if (file.path != null && file.path!.isNotEmpty) {
+          paths.add(file.path!);
+        } else if (file.bytes != null) {
+          final tempDir = await store.root;
+          final tempPath =
+              '${tempDir.path}/temp_${DateTime.now().millisecondsSinceEpoch}_${file.name}';
+          await File(tempPath).writeAsBytes(file.bytes!);
+          paths.add(tempPath);
+        }
       }
-      if (path == null) {
-        _message('Could not access PDF file. Try picking from Downloads.');
+      if (paths.isEmpty) {
+        _message('Could not read selected file(s). Try again.');
         return;
       }
 
-      final fallback = result.files.single.name.replaceAll(
-        RegExp(r'\.pdf$', caseSensitive: false),
+      final fallback = result.files.first.name.replaceAll(
+        RegExp(r'\.[^.]+$'),
         '',
       );
       if (!mounted) return;
-      final name = await _askName(fallback, 'Import PDF Template');
-      if (name == null || name.isEmpty) return;
+      final name = await _askName(
+        fallback.isEmpty ? 'Imported Template' : fallback,
+        pdfOnly ? 'Import PDF Template' : 'Import Image Template',
+      );
+      if (name == null) return;
 
       setState(() {
         busy = true;
-        status = 'Importing PDF & rendering preview...';
+        status = pdfOnly
+            ? 'Importing PDF & rendering preview...'
+            : 'Importing image(s)...';
       });
-      final created = await store.createFromPdf(path, name: name);
+      final created = await store.createFromPaths(name, paths);
       if (!mounted) return;
       await _openEditor(created);
     } catch (error) {
-      _message('PDF import failed: $error');
+      _message('Import failed: $error');
     } finally {
       if (mounted) {
         setState(() {
@@ -237,50 +253,31 @@ class _CustomTemplateHomeScreenState extends State<CustomTemplateHomeScreen> {
     }
   }
 
-  Future<void> _importImage() async {
+  Future<void> _scan() async {
     try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp'],
-        withData: true,
+      final result = await BetterScanner.openScanner(
+        context,
+        config: const ScannerConfig(
+          captureMode: CaptureMode.multiple,
+          shutterMode: ShutterMode.auto,
+          autoCrop: true,
+          autoEnhance: true,
+          exportFormat: ExportFormat.png,
+        ),
       );
-      if (result == null) return;
-
-      String? path = result.files.single.path;
-      if (path == null && result.files.single.bytes != null) {
-        final tempDir = await getTemporaryDirectory();
-        path =
-            '${tempDir.path}/picked_${DateTime.now().millisecondsSinceEpoch}_${result.files.single.name}';
-        await File(path).writeAsBytes(result.files.single.bytes!);
-      }
-      if (path == null) {
-        _message('Could not access image file. Try picking from Downloads.');
-        return;
-      }
-
-      final bytes = await File(path).readAsBytes();
-      final decoded = img.decodeImage(bytes);
-      if (decoded == null) {
-        _message('Unsupported image file. Choose PNG, JPG, or WEBP.');
-        return;
-      }
-      final fallback = result.files.single.name.replaceAll(
-        RegExp(r'\.[^.]+$'),
-        '',
-      );
-      if (!mounted) return;
-      final name = await _askName(fallback, 'Import Image Template');
-      if (name == null || name.isEmpty) return;
-
+      final paths = result?.imagePaths ?? const <String>[];
+      if (paths.isEmpty || !mounted) return;
+      final name = await _askName('Scanned Document', 'Scanned Template');
+      if (name == null) return;
       setState(() {
         busy = true;
-        status = 'Importing image...';
+        status = 'Creating template from scanned pages...';
       });
-      final created = await store.createFromImage(path, name: name);
+      final created = await store.createFromPaths(name, paths);
       if (!mounted) return;
       await _openEditor(created);
     } catch (error) {
-      _message('Image import failed: $error');
+      _message('Scanner failed: $error');
     } finally {
       if (mounted) {
         setState(() {
@@ -293,14 +290,28 @@ class _CustomTemplateHomeScreenState extends State<CustomTemplateHomeScreen> {
 
   Future<void> _importRgenZip() async {
     try {
-      final result = await FilePicker.platform.pickFiles(type: FileType.any);
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['rgen', 'zip'],
+      );
       final path = result?.files.single.path;
       if (path == null) return;
       setState(() {
         busy = true;
         status = 'Importing .rgen template package...';
       });
-      final imported = await store.importRgen(path);
+      final bytes = await File(path).readAsBytes();
+      String? password;
+      if (store.isEncrypted(bytes)) {
+        if (!mounted) return;
+        password = await _passwordDialog(
+          title: 'Protected RGEN template',
+          helper: 'Enter the export password to decrypt this package.',
+          allowEmpty: false,
+        );
+        if (password == null) return;
+      }
+      final imported = await store.importBytes(bytes, password: password);
       await _reload();
       _message('Imported "${imported.name}".');
     } catch (error) {
@@ -315,6 +326,117 @@ class _CustomTemplateHomeScreenState extends State<CustomTemplateHomeScreen> {
     }
   }
 
+  Future<void> _exportRgenZip(CustomTemplate template) async {
+    final password = await _passwordDialog(
+      title: 'Export reusable template',
+      helper:
+          'Leave blank for a normal package, or enter a password for AES-256-GCM encryption.',
+      allowEmpty: true,
+    );
+    if (password == null) return;
+    setState(() {
+      busy = true;
+      status = 'Exporting .rgen package...';
+    });
+    try {
+      final bytes = await store.exportBytes(
+        template,
+        password: password.isEmpty ? null : password,
+      );
+      final filename =
+          '${_safe(template.name)}${password.isEmpty ? '' : '_protected'}.rgen';
+      final path = await StorageService.saveBytes(
+        bytes: bytes,
+        filename: filename,
+        subfolder: 'templates',
+      );
+      if (path == null) {
+        throw const FileSystemException('Could not save package.');
+      }
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Template exported'),
+          content: Text(
+            '${password.isEmpty ? "Portable ZIP package" : "AES-256 encrypted package"}\n\n$path',
+          ),
+          actions: [
+            TextButton.icon(
+              onPressed: () => StorageService.shareFile(path, filename),
+              icon: const Icon(Icons.share),
+              label: const Text('Share'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Done'),
+            ),
+          ],
+        ),
+      );
+    } catch (error) {
+      _message('Export failed: $error');
+    } finally {
+      if (mounted) {
+        setState(() {
+          busy = false;
+          status = '';
+        });
+      }
+    }
+  }
+
+  Future<String?> _passwordDialog({
+    required String title,
+    required String helper,
+    required bool allowEmpty,
+  }) async {
+    final controller = TextEditingController();
+    var obscure = true;
+    final result = await showDialog<String>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text(title),
+          content: TextField(
+            controller: controller,
+            obscureText: obscure,
+            decoration: InputDecoration(
+              labelText: allowEmpty ? 'Password (optional)' : 'Password',
+              helperText: helper,
+              helperMaxLines: 3,
+              border: const OutlineInputBorder(),
+              suffixIcon: IconButton(
+                onPressed: () => setDialogState(() => obscure = !obscure),
+                icon: Icon(obscure ? Icons.visibility : Icons.visibility_off),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (!allowEmpty && controller.text.isEmpty) return;
+                Navigator.pop(context, controller.text);
+              },
+              child: const Text('Continue'),
+            ),
+          ],
+        ),
+      ),
+    );
+    controller.dispose();
+    return result;
+  }
+
+  String _safe(String value) => value
+      .replaceAll(RegExp(r'[^A-Za-z0-9 _-]'), '')
+      .trim()
+      .replaceAll(RegExp(r'\s+'), '_');
+
   Future<void> _openStarterPreset(_StarterPreset preset) async {
     setState(() {
       busy = true;
@@ -322,9 +444,9 @@ class _CustomTemplateHomeScreenState extends State<CustomTemplateHomeScreen> {
     });
     try {
       final t = await store.createBlank(
-        name: preset.title,
-        widthPoints: preset.widthPoints,
-        heightPoints: preset.heightPoints,
+        preset.title,
+        width: preset.widthPoints,
+        height: preset.heightPoints,
       );
       t.description = preset.subtitle;
       t.pages.first.elements.addAll(preset.buildElements());
@@ -375,6 +497,11 @@ class _CustomTemplateHomeScreenState extends State<CustomTemplateHomeScreen> {
       appBar: AppBar(
         title: const Text('Custom Template Studio'),
         actions: [
+          IconButton(
+            tooltip: 'Scan document with camera',
+            onPressed: busy ? null : _scan,
+            icon: const Icon(Icons.document_scanner_outlined),
+          ),
           IconButton(
             tooltip: 'Import .rgen package',
             onPressed: busy ? null : _importRgenZip,
@@ -497,7 +624,7 @@ class _CustomTemplateHomeScreenState extends State<CustomTemplateHomeScreen> {
                                   ),
                                   const SizedBox(height: 8),
                                   const Text(
-                                    'No custom templates yet. Pick a starter preset, import any PDF/image, or create a blank template.',
+                                    'No custom templates yet. Pick a starter preset, import any PDF/image, scan, or create a blank template.',
                                     textAlign: TextAlign.center,
                                   ),
                                 ],
@@ -527,7 +654,7 @@ class _CustomTemplateHomeScreenState extends State<CustomTemplateHomeScreen> {
             ),
             const SizedBox(height: 4),
             const Text(
-              'Build ID cards, certificates, forms or receipts from PDF/images or blank pages, then generate Single or Multi (Bulk) documents directly.',
+              'Build ID cards, certificates, forms or receipts from PDF/images, camera scan or blank pages, then generate Single or Multi (Bulk) documents directly.',
               style: TextStyle(fontSize: 12),
             ),
             const SizedBox(height: 14),
@@ -535,24 +662,24 @@ class _CustomTemplateHomeScreenState extends State<CustomTemplateHomeScreen> {
               children: [
                 Expanded(
                   child: FilledButton.icon(
-                    onPressed: busy ? null : _importPdf,
-                    icon: const Icon(Icons.picture_as_pdf_outlined),
+                    onPressed: busy ? null : () => _importBackground(pdfOnly: true),
+                    icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
                     label: const Text('PDF'),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
                 Expanded(
                   child: FilledButton.tonalIcon(
-                    onPressed: busy ? null : _importImage,
-                    icon: const Icon(Icons.image_outlined),
+                    onPressed: busy ? null : () => _importBackground(pdfOnly: false),
+                    icon: const Icon(Icons.image_outlined, size: 18),
                     label: const Text('Image'),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed: busy ? null : _newBlank,
-                    icon: const Icon(Icons.note_add_outlined),
+                    icon: const Icon(Icons.note_add_outlined, size: 18),
                     label: const Text('Blank'),
                   ),
                 ),
@@ -606,8 +733,7 @@ class _CustomTemplateHomeScreenState extends State<CustomTemplateHomeScreen> {
                     await store.duplicate(t);
                     await _reload();
                   } else if (action == 'export') {
-                    final out = await store.exportRgen(t);
-                    _message('Saved .rgen package: ${out.path}');
+                    await _exportRgenZip(t);
                   } else if (action == 'delete') {
                     await store.delete(t);
                     await _reload();

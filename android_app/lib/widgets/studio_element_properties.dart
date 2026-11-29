@@ -567,7 +567,9 @@ class _StudioElementPropertiesSheetState
                   borderRadius:
                       (e.type == StudioElementType.ellipse || e.circularClip)
                           ? null
-                          : BorderRadius.circular(e.borderRadius.clamp(0, 14)),
+                          : BorderRadius.circular(
+                              e.borderRadius.clamp(0.0, 14.0),
+                            ),
                 ),
                 child: textLike
                     ? Center(
