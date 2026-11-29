@@ -1,15 +1,17 @@
-import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
-import 'package:flutter/material.dart';
+
 import 'package:file_picker/file_picker.dart';
-import 'package:csv/csv.dart';
+import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
+
 import '../models/testimonial_model.dart';
-import '../services/testimonial_pdf.dart';
-import '../services/storage_service.dart';
 import '../services/image_export_service.dart';
+import '../services/spreadsheet_template_service.dart';
+import '../services/storage_service.dart';
+import '../services/studio_data_service.dart';
+import '../services/testimonial_pdf.dart';
+import '../widgets/csv_template_sheet.dart';
 import 'preview_screen.dart';
 
 class BulkTestimonialScreen extends StatefulWidget {
@@ -29,35 +31,52 @@ class _BulkTestimonialScreenState extends State<BulkTestimonialScreen> {
   String _statusMessage = '';
   bool _mergeSinglePdf = false;
 
+  void _openCsvTemplateSheet() {
+    showCsvTemplateExportSheet(
+      context,
+      SpreadsheetTemplateService.testimonialSpec(),
+    );
+  }
+
   Future<void> _pickFile() async {
-    final result = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['csv']);
-    if (result == null || result.files.single.path == null) return;
-    final path = result.files.single.path!;
-    final content = await File(path).readAsString(encoding: utf8);
-    final rows = const CsvToListConverter(shouldParseNumbers: false).convert(content, eol: '\n');
-    if (rows.isEmpty) return;
-    final headers = rows.first.map((e) => e.toString().trim().replaceAll('\uFEFF', '').toLowerCase()).toList();
-    final List<TestimonialModel> parsed = [];
-    for (int i = 1; i < rows.length; i++) {
-      final row = rows[i];
-      if (row.isEmpty) continue;
-      final map = <String, dynamic>{};
-      for (int j = 0; j < headers.length && j < row.length; j++) map[headers[j]] = row[j];
-      final name = map['name']?.toString().trim() ?? '';
-      if (name.isEmpty) continue;
-      parsed.add(TestimonialModel.fromMap(map));
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['csv', 'xlsx'],
+      );
+      if (result == null || result.files.single.path == null) return;
+      final path = result.files.single.path!;
+      final rows = await StudioDataService.readRows(path);
+      final List<TestimonialModel> parsed = [];
+      for (final map in rows) {
+        final name = (map['name'] ?? map['student_name'] ?? '').trim();
+        if (name.isEmpty) continue;
+        final normalized = <String, dynamic>{...map};
+        normalized['name'] ??= name;
+        parsed.add(TestimonialModel.fromMap(normalized));
+      }
+      if (!mounted) return;
+      setState(() {
+        _filePath = path;
+        _students = parsed;
+        _selected = List.filled(parsed.length, true);
+        _statusMessage = parsed.isEmpty
+            ? 'No valid records found. Use Export Template to check column names.'
+            : 'Found ${parsed.length} records. Select which to generate.';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not read file: $e'), backgroundColor: Colors.red),
+      );
     }
-    setState(() {
-      _filePath = path;
-      _students = parsed;
-      _selected = List.filled(parsed.length, true);
-      _statusMessage = 'Found ${parsed.length} records. Select which to generate.';
-    });
   }
 
   Future<void> _generateAll() async {
     final selectedIndices = <int>[];
-    for (int i = 0; i < _selected.length; i++) if (_selected[i]) selectedIndices.add(i);
+    for (int i = 0; i < _selected.length; i++) {
+      if (_selected[i]) selectedIndices.add(i);
+    }
     if (selectedIndices.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Select at least one')));
       return;
@@ -69,7 +88,6 @@ class _BulkTestimonialScreenState extends State<BulkTestimonialScreen> {
     });
     try {
       if (_mergeSinglePdf) {
-        // Testimonial MUST stay landscape 842x595, not portrait
         final mergedDoc = PdfDocument();
         mergedDoc.pageSettings.margins.all = 0;
         mergedDoc.pageSettings.size = const Size(842, 595);
@@ -106,7 +124,17 @@ class _BulkTestimonialScreenState extends State<BulkTestimonialScreen> {
         await StorageService.savePdf(bytes: mergedBytes, filename: filename, subfolder: 'testimonials');
         setState(() => _statusMessage = 'Completed! $success/${selectedIndices.length} merged into $filename');
         if (mounted) {
-          Navigator.push(context, MaterialPageRoute(builder: (_) => PreviewScreen(pdfBytes: mergedBytes, title: 'Merged Testimonials ($success)', filename: filename, subfolder: 'testimonials')));
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => PreviewScreen(
+                pdfBytes: mergedBytes,
+                title: 'Merged Testimonials ($success)',
+                filename: filename,
+                subfolder: 'testimonials',
+              ),
+            ),
+          );
         }
       } else {
         int successCount = 0, imageCount = 0;
@@ -150,14 +178,45 @@ class _BulkTestimonialScreenState extends State<BulkTestimonialScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final selectedCount = _selected.where((e) => e).length;
     return Scaffold(
-      appBar: AppBar(title: const Text('Bulk Testimonials — Selectable + Merged')),
+      appBar: AppBar(
+        title: const Text('Bulk Testimonials — CSV / XLSX'),
+        actions: [
+          IconButton(
+            tooltip: 'Export CSV / Excel Template',
+            icon: const Icon(Icons.download_for_offline_outlined),
+            onPressed: _openCsvTemplateSheet,
+          ),
+        ],
+      ),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            OutlinedButton.icon(onPressed: _isProcessing ? null : _pickFile, icon: const Icon(Icons.upload_file), label: Text(_filePath == null ? 'Select CSV File' : 'File: ${_filePath!.split('/').last}'), style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14))),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _isProcessing ? null : _pickFile,
+                    icon: const Icon(Icons.upload_file),
+                    label: Text(
+                      _filePath == null ? 'Select CSV / XLSX' : _filePath!.split('/').last,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton.tonalIcon(
+                  onPressed: _isProcessing ? null : _openCsvTemplateSheet,
+                  icon: const Icon(Icons.download_outlined, size: 18),
+                  label: const Text('Template'),
+                  style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 14)),
+                ),
+              ],
+            ),
             const SizedBox(height: 8),
             Row(
               children: [
@@ -189,12 +248,57 @@ class _BulkTestimonialScreenState extends State<BulkTestimonialScreen> {
                   },
                 ),
               ),
-              SwitchListTile(contentPadding: EdgeInsets.zero, dense: true, value: _alsoExportImages, onChanged: _isProcessing ? null : (v) => setState(() => _alsoExportImages = v), title: const Text('Also export images', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12)), subtitle: const Text('Saves picture next to PDF', style: TextStyle(fontSize: 10))),
-              if (_isProcessing) ...[LinearProgressIndicator(value: _selected.where((e) => e).length == 0 ? null : _progress / _selected.where((e) => e).length), const SizedBox(height: 6), Text(_statusMessage, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11))],
+              if (!_mergeSinglePdf)
+                Row(
+                  children: [
+                    Expanded(
+                      child: SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        value: _alsoExportImages,
+                        onChanged: _isProcessing ? null : (v) => setState(() => _alsoExportImages = v),
+                        title: const Text('Also export images', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                        subtitle: const Text('Saves picture next to PDF', style: TextStyle(fontSize: 10)),
+                      ),
+                    ),
+                    if (_alsoExportImages)
+                      SegmentedButton<ImageFormat>(
+                        segments: const [
+                          ButtonSegment(value: ImageFormat.png, label: Text('PNG', style: TextStyle(fontSize: 11))),
+                          ButtonSegment(value: ImageFormat.jpg, label: Text('JPG', style: TextStyle(fontSize: 11))),
+                        ],
+                        selected: {_imageFormat},
+                        onSelectionChanged: _isProcessing ? null : (v) => setState(() => _imageFormat = v.first),
+                      ),
+                  ],
+                ),
+              if (_isProcessing) ...[
+                LinearProgressIndicator(value: selectedCount == 0 ? null : _progress / selectedCount),
+                const SizedBox(height: 6),
+                Text(_statusMessage, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11)),
+              ],
               const SizedBox(height: 8),
-              FilledButton.icon(onPressed: _isProcessing ? null : _generateAll, icon: const Icon(Icons.bolt), label: Text(_mergeSinglePdf ? 'Generate Merged PDF (${_selected.where((e) => e).length} selected)' : 'Generate Separate PDFs (${_selected.where((e) => e).length} selected)'), style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14))),
+              FilledButton.icon(
+                onPressed: _isProcessing ? null : _generateAll,
+                icon: const Icon(Icons.bolt),
+                label: Text(_mergeSinglePdf ? 'Generate Merged PDF ($selectedCount selected)' : 'Generate Separate PDFs ($selectedCount selected)'),
+                style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
+              ),
             ] else ...[
-              const Expanded(child: Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.table_chart_outlined, size: 64, color: Colors.grey), SizedBox(height: 12), Text('No CSV loaded.', style: TextStyle(color: Colors.grey, fontSize: 12))]))),
+              const Expanded(
+                child: Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.table_chart_outlined, size: 64, color: Colors.grey),
+                      SizedBox(height: 12),
+                      Text('No CSV / XLSX loaded.', style: TextStyle(color: Colors.grey, fontSize: 13)),
+                      SizedBox(height: 4),
+                      Text('Tap "Template" to export a sample or blank CSV/XLSX.', style: TextStyle(color: Colors.grey, fontSize: 11)),
+                    ],
+                  ),
+                ),
+              ),
             ],
           ],
         ),

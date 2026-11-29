@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:barcode/barcode.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,7 +13,10 @@ import '../models/custom_template.dart';
 import '../services/custom_pdf_service.dart';
 import '../services/custom_template_store.dart';
 import '../services/smart_editable_service.dart';
+import '../services/spreadsheet_template_service.dart';
 import '../services/studio_ocr_service.dart';
+import '../widgets/color_picker_dialog.dart';
+import '../widgets/csv_template_sheet.dart';
 import '../widgets/studio_element_properties.dart';
 import 'custom_template_generate.dart';
 import 'preview_screen.dart';
@@ -35,9 +39,16 @@ class _CustomTemplateEditorScreenState
   int pageIndex = 0;
   String? selectedId;
   bool showGrid = true;
+  bool cleanPreview = false;
   bool zoomMode = false;
   bool busy = false;
   bool dirty = false;
+  bool _snapCenterH = false;
+  bool _snapCenterV = false;
+
+  StudioElement? _copiedStyle;
+  StudioElement? _clipboardElement;
+
   final undoStack = <String>[];
   final redoStack = <String>[];
   final Set<String> _loadedCustomFonts = {};
@@ -61,8 +72,8 @@ class _CustomTemplateEditorScreenState
   }
 
   Future<void> _preloadCustomFonts() async {
-    for (final page in template.pages) {
-      for (final e in page.elements) {
+    for (final p in template.pages) {
+      for (final e in p.elements) {
         if (e.fontFamily == 'custom' && e.fontPath.isNotEmpty) {
           await _loadCustomFont(e);
         }
@@ -84,9 +95,7 @@ class _CustomTemplateEditorScreenState
       _loadedCustomFonts.add(path);
       _customFontFamilyMap[e.fontPath] = familyName;
       if (mounted) setState(() {});
-    } catch (_) {
-      // Fallback to NotoSans if custom font fails
-    }
+    } catch (_) {}
   }
 
   @override
@@ -145,12 +154,26 @@ class _CustomTemplateEditorScreenState
     }
   }
 
+  Future<void> _saveAndOpenGenerator({int initialTab = 0}) async {
+    await _save(notify: false);
+    if (!mounted) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CustomTemplateGenerateScreen(
+          template: template,
+          initialTabIndex: initialTab,
+        ),
+      ),
+    );
+  }
+
   Future<void> _preview() async {
     setState(() => busy = true);
     try {
       final bytes = await CustomPdfService.render(template, const {});
       if (!mounted) return;
-      Navigator.push(
+      await Navigator.push(
         context,
         MaterialPageRoute(
           builder: (_) => PreviewScreen(
@@ -179,12 +202,10 @@ class _CustomTemplateEditorScreenState
   }
 
   Future<void> _openProperties(StudioElement element) async {
-    // Save snapshot for undo before live editing
     _checkpoint();
     final originalIndex = page.elements.indexWhere((e) => e.id == element.id);
     if (originalIndex < 0) return;
 
-    // Live update callback - updates document behind the 62% sheet
     void onLive(StudioElement live) {
       final idx = page.elements.indexWhere((e) => e.id == element.id);
       if (idx >= 0) {
@@ -193,15 +214,21 @@ class _CustomTemplateEditorScreenState
       }
     }
 
+    final keys = template.dataFields
+        .map((f) => f.keyName)
+        .where((k) => k != element.keyName)
+        .toList();
+
     final updated = await showStudioElementProperties(
       context,
       element,
       importAsset: (path, folder) =>
           store.importAsset(template, path, folder: folder),
       onLiveUpdate: onLive,
+      availableFieldKeys: keys,
+      resolveAssetPath: template.resolvePath,
     );
     if (updated == null) {
-      // User cancelled - restore from undo stack
       if (undoStack.isNotEmpty) {
         _restore(undoStack.removeLast());
         redoStack.clear();
@@ -211,30 +238,210 @@ class _CustomTemplateEditorScreenState
     final index = page.elements.indexWhere((e) => e.id == element.id);
     if (index >= 0) page.elements[index] = updated;
     selectedId = updated.id;
-    // Load custom font if needed for preview
     if (updated.fontFamily == 'custom' && updated.fontPath.isNotEmpty) {
       await _loadCustomFont(updated);
     }
     setState(() {});
   }
 
-  Future<void> _addElement() async {
-    final type = await showModalBottomSheet<StudioElementType>(
+  Future<void> _quickEditSelected() async {
+    final e = selected;
+    if (e == null) return;
+    if (!e.type.acceptsData || e.type.isImageLike || e.type == StudioElementType.checkbox) {
+      await _openProperties(e);
+      return;
+    }
+    final ctrl = TextEditingController(text: e.defaultValue);
+    final saved = await showDialog<bool>(
       context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Quick Edit — ${e.label}'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          maxLines: e.type == StudioElementType.multilineText ? 4 : 2,
+          decoration: const InputDecoration(
+            labelText: 'Value',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx, false);
+              _openProperties(e);
+            },
+            child: const Text('All Properties'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (saved == true) {
+      _checkpoint();
+      e.defaultValue = ctrl.text;
+      setState(() {});
+    }
+    ctrl.dispose();
+  }
+
+  Future<void> _addElement() async {
+    final choice = await showModalBottomSheet<_PickerSelection>(
+      context: context,
+      isScrollControlled: true,
       useSafeArea: true,
       builder: (context) => _ElementPicker(),
     );
-    if (type == null) return;
+    if (choice == null) return;
     _checkpoint();
-    final element = StudioElement.create(type, page.elements.length + 1);
-    var offset = page.elements.length * 0.018;
-    if (offset > 0.30) offset = 0;
-    element.x = (0.15 + offset).clamp(0, 0.7).toDouble();
-    element.y = (0.15 + offset).clamp(0, 0.8).toDouble();
-    page.elements.add(element);
-    selectedId = element.id;
+    if (choice.type != null) {
+      final element =
+          StudioElement.create(choice.type!, page.elements.length + 1);
+      var offset = page.elements.length * 0.018;
+      if (offset > 0.30) offset = 0;
+      element.x = (0.15 + offset).clamp(0, 0.7).toDouble();
+      element.y = (0.15 + offset).clamp(0, 0.8).toDouble();
+      page.elements.add(element);
+      selectedId = element.id;
+      setState(() {});
+      await _openProperties(element);
+    } else if (choice.blockId != null) {
+      _insertBuildingBlock(choice.blockId!);
+    }
+  }
+
+  void _insertBuildingBlock(String blockId) {
+    final seq = page.elements.length + 1;
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    switch (blockId) {
+      case 'header_block':
+        page.elements.addAll([
+          StudioElement(
+            id: '${stamp}_h1',
+            type: StudioElementType.text,
+            keyName: 'organization_$seq',
+            label: 'Organization Name',
+            defaultValue: 'INSTITUTE / ORGANIZATION NAME',
+            x: 0.08,
+            y: 0.06,
+            width: 0.84,
+            height: 0.06,
+            fontFamily: 'serif',
+            fontSize: 20,
+            bold: true,
+            colorArgb: 0xFF1E3A8A,
+            alignment: StudioTextAlignment.center,
+          ),
+          StudioElement(
+            id: '${stamp}_h2',
+            type: StudioElementType.text,
+            keyName: 'subtitle_$seq',
+            label: 'Address / Subtitle',
+            defaultValue: 'Address • Phone • Official Document',
+            x: 0.12,
+            y: 0.12,
+            width: 0.76,
+            height: 0.04,
+            fontSize: 11,
+            colorArgb: 0xFF475569,
+            alignment: StudioTextAlignment.center,
+          ),
+          StudioElement(
+            id: '${stamp}_hl',
+            type: StudioElementType.line,
+            keyName: 'divider_$seq',
+            label: 'Header Divider',
+            x: 0.08,
+            y: 0.17,
+            width: 0.84,
+            height: 0.01,
+            borderColorArgb: 0xFF1E3A8A,
+            borderWidth: 1.5,
+          ),
+        ]);
+        break;
+      case 'signature_block':
+        page.elements.addAll([
+          StudioElement(
+            id: '${stamp}_sig',
+            type: StudioElementType.signature,
+            keyName: 'authority_signature_$seq',
+            label: 'Signature',
+            x: 0.64,
+            y: 0.76,
+            width: 0.26,
+            height: 0.09,
+          ),
+          StudioElement(
+            id: '${stamp}_sline',
+            type: StudioElementType.line,
+            keyName: 'sig_line_$seq',
+            label: 'Signature Line',
+            x: 0.62,
+            y: 0.855,
+            width: 0.30,
+            height: 0.01,
+            borderColorArgb: 0xFF000000,
+            borderWidth: 1.0,
+          ),
+          StudioElement(
+            id: '${stamp}_slbl',
+            type: StudioElementType.text,
+            keyName: 'signer_title_$seq',
+            label: 'Signatory Title',
+            defaultValue: 'Authorized Signature',
+            x: 0.62,
+            y: 0.865,
+            width: 0.30,
+            height: 0.045,
+            fontSize: 11,
+            bold: true,
+            alignment: StudioTextAlignment.center,
+          ),
+        ]);
+        break;
+      case 'photo_frame':
+        page.elements.addAll([
+          StudioElement(
+            id: '${stamp}_pbox',
+            type: StudioElementType.rectangle,
+            keyName: 'photo_frame_$seq',
+            label: 'Photo Frame',
+            x: 0.72,
+            y: 0.18,
+            width: 0.20,
+            height: 0.18,
+            borderColorArgb: 0xFF1E3A8A,
+            fillColorArgb: 0xFFF8FAFC,
+            borderWidth: 1.5,
+            borderRadius: 6,
+          ),
+          StudioElement(
+            id: '${stamp}_photo',
+            type: StudioElementType.photo,
+            keyName: 'photo_$seq',
+            label: 'Student Photo',
+            x: 0.73,
+            y: 0.19,
+            width: 0.18,
+            height: 0.16,
+            imageFit: StudioImageFit.cover,
+          ),
+        ]);
+        break;
+      case 'page_frame':
+        page.showPageBorder = true;
+        page.pageBorderWidth = 2.5;
+        page.pageBorderColorArgb = 0xFF1E3A8A;
+        break;
+    }
+    if (page.elements.isNotEmpty) {
+      selectedId = page.elements.last.id;
+    }
     setState(() {});
-    await _openProperties(element);
   }
 
   void _duplicateSelected() {
@@ -250,6 +457,63 @@ class _CustomTemplateEditorScreenState
     page.elements.add(copy);
     selectedId = copy.id;
     setState(() {});
+  }
+
+  void _copyElementToClipboard() {
+    final e = selected;
+    if (e == null) return;
+    _clipboardElement = e.copy();
+    _message('Copied element "${e.label}" — switch page or paste now.');
+  }
+
+  void _pasteClipboardElement() {
+    final clip = _clipboardElement;
+    if (clip == null) return;
+    _checkpoint();
+    final copy = clip.copy();
+    copy.id = '${DateTime.now().microsecondsSinceEpoch}_paste';
+    copy.x = (copy.x + 0.02).clamp(0, 1 - copy.width).toDouble();
+    copy.y = (copy.y + 0.02).clamp(0, 1 - copy.height).toDouble();
+    page.elements.add(copy);
+    selectedId = copy.id;
+    setState(() {});
+  }
+
+  void _copyStyleFromSelected() {
+    final e = selected;
+    if (e == null) return;
+    _copiedStyle = e.copy();
+    _message('Style copied from "${e.label}". Select another element and Paste Style.');
+    setState(() {});
+  }
+
+  void _pasteStyleToSelected() {
+    final src = _copiedStyle;
+    final target = selected;
+    if (src == null || target == null) return;
+    _checkpoint();
+    target
+      ..fontFamily = src.fontFamily
+      ..fontPath = src.fontPath
+      ..fontSize = src.fontSize
+      ..minFontSize = src.minFontSize
+      ..colorArgb = src.colorArgb
+      ..bold = src.bold
+      ..italic = src.italic
+      ..underline = src.underline
+      ..alignment = src.alignment
+      ..verticalAlignment = src.verticalAlignment
+      ..textTransform = src.textTransform
+      ..lineHeight = src.lineHeight
+      ..letterSpacing = src.letterSpacing
+      ..borderColorArgb = src.borderColorArgb
+      ..fillColorArgb = src.fillColorArgb
+      ..borderWidth = src.borderWidth
+      ..borderRadius = src.borderRadius
+      ..padding = src.padding
+      ..opacity = src.opacity;
+    setState(() {});
+    _message('Applied style to "${target.label}".');
   }
 
   void _deleteSelected() {
@@ -275,9 +539,248 @@ class _CustomTemplateEditorScreenState
     setState(() {});
   }
 
+  void _nudgeSelected(double dx, double dy) {
+    final element = selected;
+    if (element == null || element.locked) return;
+    _checkpoint();
+    element.x = (element.x + dx).clamp(0.0, 1.0 - element.width).toDouble();
+    element.y = (element.y + dy).clamp(0.0, 1.0 - element.height).toDouble();
+    setState(() {});
+  }
+
+  void _alignSelected(String alignment) {
+    final element = selected;
+    if (element == null || element.locked) return;
+    _checkpoint();
+    switch (alignment) {
+      case 'left':
+        element.x = 0.04;
+        break;
+      case 'center_h':
+        element.x = ((1.0 - element.width) / 2).clamp(0.0, 1.0).toDouble();
+        break;
+      case 'right':
+        element.x = (0.96 - element.width).clamp(0.0, 1.0).toDouble();
+        break;
+      case 'top':
+        element.y = 0.04;
+        break;
+      case 'center_v':
+        element.y = ((1.0 - element.height) / 2).clamp(0.0, 1.0).toDouble();
+        break;
+      case 'bottom':
+        element.y = (0.96 - element.height).clamp(0.0, 1.0).toDouble();
+        break;
+      case 'full_w':
+        element.x = 0.06;
+        element.width = 0.88;
+        break;
+      case 'square':
+        final sidePt = math.min(
+          element.width * page.widthPoints,
+          element.height * page.heightPoints,
+        );
+        element.width = (sidePt / page.widthPoints).clamp(0.04, 0.95);
+        element.height = (sidePt / page.heightPoints).clamp(0.04, 0.95);
+        element.clampGeometry();
+        break;
+    }
+    setState(() {});
+  }
+
   double _snap(double value) {
     if (!template.snapToGrid) return value;
     return (value / template.gridStep).round() * template.gridStep;
+  }
+
+  Future<void> _editTemplateSettings() async {
+    final nameCtrl = TextEditingController(text: template.name);
+    final descCtrl = TextEditingController(text: template.description);
+    var gridStep = template.gridStep;
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialog) => AlertDialog(
+          title: const Text('Template Settings'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Template Name',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: descCtrl,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Description (optional)',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Grid Snap Step: ${(gridStep * 100).toStringAsFixed(1)}%',
+                style: const TextStyle(fontSize: 12),
+              ),
+              Slider(
+                value: gridStep.clamp(0.01, 0.1),
+                min: 0.01,
+                max: 0.10,
+                divisions: 18,
+                onChanged: (v) => setDialog(() => gridStep = v),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (saved == true) {
+      _checkpoint();
+      if (nameCtrl.text.trim().isNotEmpty) {
+        template.name = nameCtrl.text.trim();
+      }
+      template.description = descCtrl.text.trim();
+      template.gridStep = gridStep;
+      setState(() {});
+    }
+    nameCtrl.dispose();
+    descCtrl.dispose();
+  }
+
+  Future<void> _replacePageBackgroundImage() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['png', 'jpg', 'jpeg', 'webp'],
+        withData: true,
+      );
+      if (result == null) return;
+      var path = result.files.single.path;
+      Uint8List? bytes;
+      if (path != null) {
+        bytes = await File(path).readAsBytes();
+      } else if (result.files.single.bytes != null) {
+        bytes = result.files.single.bytes!;
+        final tempDir = await store.root;
+        path =
+            '${tempDir.path}/bg_${DateTime.now().millisecondsSinceEpoch}_${result.files.single.name}';
+        await File(path).writeAsBytes(bytes);
+      }
+      if (path == null || bytes == null) return;
+      _checkpoint();
+      final rel = await store.importAsset(template, path, folder: 'background');
+      page.backgroundType = StudioBackgroundType.image;
+      page.backgroundPath = rel;
+      page.previewPath = rel;
+      page.hideBackground = false;
+      page.backgroundOpacity = 1.0;
+      setState(() {});
+    } catch (e) {
+      _message('Set background image failed: $e');
+    }
+  }
+
+  Future<void> _showPageSizeDialog() async {
+    final presets = <String, Size>{
+      'A4 Portrait (595×842)': const Size(595.28, 841.89),
+      'A4 Landscape (842×595)': const Size(841.89, 595.28),
+      'A5 Portrait (420×595)': const Size(419.53, 595.28),
+      'A5 Landscape (595×420)': const Size(595.28, 419.53),
+      'US Letter (612×792)': const Size(612.0, 792.0),
+      'ID Card Vertical (324×504)': const Size(324.0, 504.0),
+      'ID Card Horizontal (504×324)': const Size(504.0, 324.0),
+      'Square 1:1 (600×600)': const Size(600.0, 600.0),
+    };
+    final wCtrl = TextEditingController(text: page.widthPoints.toStringAsFixed(1));
+    final hCtrl = TextEditingController(text: page.heightPoints.toStringAsFixed(1));
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Page Size & Orientation'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final entry in presets.entries)
+                ListTile(
+                  dense: true,
+                  title: Text(entry.key, style: const TextStyle(fontSize: 13)),
+                  onTap: () {
+                    _checkpoint();
+                    page.widthPoints = entry.value.width;
+                    page.heightPoints = entry.value.height;
+                    setState(() {});
+                    Navigator.pop(ctx);
+                  },
+                ),
+              const Divider(),
+              const Text('Custom points (72 pt = 1 inch):', style: TextStyle(fontSize: 11)),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: wCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'Width pt', border: OutlineInputBorder(), isDense: true),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: hCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'Height pt', border: OutlineInputBorder(), isDense: true),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final w = double.tryParse(wCtrl.text.trim());
+              final h = double.tryParse(hCtrl.text.trim());
+              if (w != null && h != null && w >= 72 && h >= 72) {
+                _checkpoint();
+                page.widthPoints = w;
+                page.heightPoints = h;
+                setState(() {});
+              }
+              Navigator.pop(ctx);
+            },
+            child: const Text('Apply Custom'),
+          ),
+        ],
+      ),
+    );
+    wCtrl.dispose();
+    hCtrl.dispose();
   }
 
   Future<void> _runOcr() async {
@@ -397,9 +900,9 @@ class _CustomTemplateEditorScreenState
         bytes = await File(path).readAsBytes();
       } else if (result.files.single.bytes != null) {
         bytes = result.files.single.bytes!;
-        // save temp
         final tempDir = await store.root;
-        path = '${tempDir.path}/temp_img_${DateTime.now().millisecondsSinceEpoch}_${result.files.single.name}';
+        path =
+            '${tempDir.path}/temp_img_${DateTime.now().millisecondsSinceEpoch}_${result.files.single.name}';
         await File(path).writeAsBytes(bytes);
       }
       if (path == null || bytes == null) {
@@ -449,9 +952,21 @@ class _CustomTemplateEditorScreenState
       StudioPage(
         id: 'page_${template.pages.length + 1}_${DateTime.now().millisecondsSinceEpoch}',
         backgroundType: StudioBackgroundType.blank,
+        widthPoints: page.widthPoints,
+        heightPoints: page.heightPoints,
       ),
     );
     pageIndex = template.pages.length - 1;
+    selectedId = null;
+    setState(() {});
+  }
+
+  void _duplicatePage() {
+    _checkpoint();
+    final copy = page.copy()
+      ..id = 'page_${DateTime.now().microsecondsSinceEpoch}';
+    template.pages.insert(pageIndex + 1, copy);
+    pageIndex = pageIndex + 1;
     selectedId = null;
     setState(() {});
   }
@@ -478,8 +993,6 @@ class _CustomTemplateEditorScreenState
     setState(() {});
   }
 
-  // Perfect Replica Mode - makes any document (PDF/image) into perfect editable replica
-  // Supports Bangla, English, image, icon, border editing
   Future<void> _smartMakeEditable() async {
     var bgPath = page.backgroundPath.isNotEmpty
         ? template.resolvePath(page.backgroundPath)
@@ -494,7 +1007,8 @@ class _CustomTemplateEditorScreenState
     }
 
     final usePath = previewPath.isNotEmpty ? previewPath : bgPath;
-    if (!await File(usePath).exists()) {
+    if (!await File(usePath).exists() &&
+        (bgPath.isEmpty || !await File(bgPath).exists())) {
       _message('Background file not found for smart edit.');
       return;
     }
@@ -513,20 +1027,26 @@ class _CustomTemplateEditorScreenState
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('This will create a perfect editable replica of your document:', style: TextStyle(fontWeight: FontWeight.bold)),
+            Text(
+              'Creates a faithful editable replica of your document:',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
             SizedBox(height: 8),
-            Text('• Extracts all text with exact positions (Bangla + English)'),
-            Text('• Keeps borders, logos, icons as background'),
-            Text('• Covers original text with white so editable looks clean'),
-            Text('• For scanned images: removes picture, keeps only editable text'),
-            Text('• Supports image, icon, border editing after'),
-            SizedBox(height: 8),
-            Text('Original document will be perfectly replicated but fully editable.', style: TextStyle(fontSize: 11, color: Colors.grey)),
+            Text('• Extracts text at exact top-down coordinates & font size'),
+            Text('• Supports both English + বাংলা (Tesseract HOCR + ML Kit)'),
+            Text('• Keeps borders, logos & stamps intact'),
+            Text('• Covers original PDF text cleanly so edits never double-layer'),
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Create Perfect Replica')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Create Replica'),
+          ),
         ],
       ),
     );
@@ -535,100 +1055,60 @@ class _CustomTemplateEditorScreenState
     setState(() => busy = true);
     try {
       List<OcrEditableBlock> blocks = [];
-      
-      if (page.backgroundType == StudioBackgroundType.pdf) {
-        try {
-          final isScanned = await _isPdfScanned(usePath);
-          if (isScanned) {
-            blocks = await SmartEditableService.extractFromImage(
-              usePath,
-              page.widthPoints,
-              page.heightPoints,
-            );
-          } else {
-            blocks = await SmartEditableService.extractFromPdf(
-              template.resolvePath(page.backgroundPath),
-              page.sourcePageIndex,
-              page.widthPoints,
-              page.heightPoints,
-            );
-          }
-        } catch (e) {
-          debugPrint('PDF extraction failed: $e');
-        }
-      } else {
-        try {
+
+      if (page.backgroundType == StudioBackgroundType.pdf && bgPath.isNotEmpty) {
+        final isScanned = await _isPdfScanned(bgPath);
+        if (isScanned && await File(usePath).exists()) {
           blocks = await SmartEditableService.extractFromImage(
             usePath,
             page.widthPoints,
             page.heightPoints,
           );
-        } catch (e) {
-          debugPrint('Image extraction failed: $e');
+        } else {
+          blocks = await SmartEditableService.extractFromPdf(
+            bgPath,
+            page.sourcePageIndex,
+            page.widthPoints,
+            page.heightPoints,
+          );
         }
+      } else if (await File(usePath).exists()) {
+        blocks = await SmartEditableService.extractFromImage(
+          usePath,
+          page.widthPoints,
+          page.heightPoints,
+        );
       }
-      
-      if (blocks.isEmpty) {
-        try {
-          final boxes = await StudioOcrService.scanWithBoxes(usePath);
-          for (final box in boxes) {
-            final txt = box['text'] as String;
-            final left = box['left'] as double;
-            final top = box['top'] as double;
-            final width = box['width'] as double;
-            final height = box['height'] as double;
-            final file = File(usePath);
-            final bytes = await file.readAsBytes();
-            final decoded = img.decodeImage(bytes);
-            final imgW = decoded?.width ?? 1000;
-            final imgH = decoded?.height ?? 1000;
-            blocks.add(OcrEditableBlock(
-              text: txt,
-              x: (left / imgW).clamp(0.0, 0.95),
-              y: (top / imgH).clamp(0.0, 0.95),
-              width: (width / imgW).clamp(0.02, 0.9),
-              height: (height / imgH).clamp(0.02, 0.2),
-              isBengali: box['isBengali'] as bool,
-            ));
-          }
-        } catch (_) {}
-      }
-      
-      if (blocks.isEmpty) {
+
+      if (blocks.isEmpty && await File(usePath).exists()) {
         final text = await StudioOcrService.recognize(usePath);
         final lines = StudioOcrService.usefulLines(text);
-        for (int i = 0; i < lines.length; i++) {
+        for (var i = 0; i < lines.length; i++) {
           final txt = lines[i];
-          blocks.add(OcrEditableBlock(
-            text: txt,
-            x: 0.08,
-            y: (0.05 + i * 0.055).clamp(0.02, 0.92).toDouble(),
-            width: 0.84,
-            height: 0.045,
-            isBengali: RegExp(r'[\u0980-\u09FF]').hasMatch(txt),
-          ));
+          blocks.add(
+            OcrEditableBlock(
+              text: txt,
+              x: 0.08,
+              y: (0.05 + i * 0.052).clamp(0.02, 0.92).toDouble(),
+              width: 0.84,
+              height: 0.042,
+              isBengali: StudioOcrService.hasBengali(txt),
+            ),
+          );
         }
       }
 
       if (blocks.isEmpty) {
-        _message('No text detected. Try a clearer image or PDF.');
+        _message('No text detected. Try a clearer image or text PDF.');
         return;
       }
 
       _checkpoint();
       page.elements.clear();
-      final newElements = SmartEditableService.blocksToElements(blocks);
-      for (final el in newElements) {
-        if (el.defaultValue.length < 30 && el.defaultValue.toUpperCase() == el.defaultValue) {
-          el.bold = true;
-          el.alignment = StudioTextAlignment.center;
-        }
-        if (el.defaultValue.trim().endsWith(':')) {
-          el.alignment = StudioTextAlignment.left;
-          el.bold = true;
-        }
-        el.autoFit = true;
-      }
+      final newElements = SmartEditableService.blocksToElements(
+        blocks,
+        pageHeightPoints: page.heightPoints,
+      );
       page.elements.addAll(newElements);
 
       if (page.backgroundType == StudioBackgroundType.image) {
@@ -642,7 +1122,9 @@ class _CustomTemplateEditorScreenState
 
       setState(() {});
       await _save(notify: false);
-      _message('Perfect replica: ${newElements.length} editable fields at exact positions. Bangla+English, borders/icons kept, original covered.');
+      _message(
+        'Perfect replica: ${newElements.length} editable fields extracted.',
+      );
     } catch (e) {
       _message('Perfect replica failed: $e');
     } finally {
@@ -655,7 +1137,10 @@ class _CustomTemplateEditorScreenState
       final bytes = await File(path).readAsBytes();
       final doc = PdfDocument(inputBytes: bytes);
       final extractor = PdfTextExtractor(doc);
-      final text = extractor.extractText(startPageIndex: 0, endPageIndex: 0);
+      final text = extractor.extractText(
+        startPageIndex: page.sourcePageIndex,
+        endPageIndex: page.sourcePageIndex,
+      );
       doc.dispose();
       return text.trim().length < 20;
     } catch (_) {
@@ -667,14 +1152,22 @@ class _CustomTemplateEditorScreenState
     _checkpoint();
     page.hideBackground = !page.hideBackground;
     setState(() {});
-    _message(page.hideBackground ? 'Background hidden — only editable text will show in final PDF (picture removed).' : 'Background visible again.');
+    _message(
+      page.hideBackground
+          ? 'Background hidden — only editable fields shown.'
+          : 'Background visible again.',
+    );
   }
 
   void _toggleHideOriginalText() {
     _checkpoint();
     page.hideOriginalText = !page.hideOriginalText;
     setState(() {});
-    _message(page.hideOriginalText ? 'Original PDF text will be covered with white — editable text will look clean, same as source.' : 'Original PDF text visible again.');
+    _message(
+      page.hideOriginalText
+          ? 'Original text masked with clean white boxes.'
+          : 'Original text mask disabled.',
+    );
   }
 
   void _showPageSettings() {
@@ -685,17 +1178,160 @@ class _CustomTemplateEditorScreenState
         builder: (ctx, setSheet) => Padding(
           padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
           child: SafeArea(
-            child: Padding(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.all(16),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Page Settings — true editable mode', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                  const Text(
+                    'Page Design, Background & Replica Settings',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                  ),
                   const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.pop(ctx);
+                            _showPageSizeDialog();
+                          },
+                          icon: const Icon(Icons.aspect_ratio, size: 18),
+                          label: Text(
+                            'Size: ${page.widthPoints.round()}×${page.heightPoints.round()}',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.pop(ctx);
+                            _replacePageBackgroundImage();
+                          },
+                          icon: const Icon(Icons.image_outlined, size: 18),
+                          label: const Text('Set BG Image', style: TextStyle(fontSize: 12)),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    title: const Text('Page Background Color'),
+                    subtitle: const Text('Works cleanly on blank/masked pages'),
+                    trailing: InkWell(
+                      onTap: () async {
+                        final picked = await showColorPickerDialog(
+                          ctx,
+                          initialArgb: page.backgroundColorArgb,
+                          title: 'Page Color',
+                        );
+                        if (picked != null) {
+                          _checkpoint();
+                          page.backgroundColorArgb = picked;
+                          setSheet(() {});
+                          setState(() {});
+                        }
+                      },
+                      child: Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: Color(page.backgroundColorArgb),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: Colors.grey),
+                        ),
+                      ),
+                    ),
+                  ),
                   SwitchListTile(
-                    title: const Text('Hide background picture/PDF (picture na thake)'),
-                    subtitle: const Text('Final PDF will have only editable text, no original picture'),
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    title: const Text('Show decorative page border'),
+                    value: page.showPageBorder,
+                    onChanged: (v) {
+                      _checkpoint();
+                      page.showPageBorder = v;
+                      setSheet(() {});
+                      setState(() {});
+                    },
+                  ),
+                  if (page.showPageBorder) ...[
+                    Row(
+                      children: [
+                        const Text('Border color:', style: TextStyle(fontSize: 12)),
+                        const SizedBox(width: 8),
+                        InkWell(
+                          onTap: () async {
+                            final picked = await showColorPickerDialog(
+                              ctx,
+                              initialArgb: page.pageBorderColorArgb,
+                              title: 'Page Border Color',
+                            );
+                            if (picked != null) {
+                              _checkpoint();
+                              page.pageBorderColorArgb = picked;
+                              setSheet(() {});
+                              setState(() {});
+                            }
+                          },
+                          child: Container(
+                            width: 32,
+                            height: 28,
+                            decoration: BoxDecoration(
+                              color: Color(page.pageBorderColorArgb),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: Colors.grey),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Slider(
+                            value: page.pageBorderWidth.clamp(0.5, 10.0),
+                            min: 0.5,
+                            max: 10.0,
+                            divisions: 19,
+                            label: '${page.pageBorderWidth.toStringAsFixed(1)} pt',
+                            onChanged: (v) {
+                              page.pageBorderWidth = v;
+                              dirty = true;
+                              setSheet(() {});
+                              setState(() {});
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    Text(
+                      'Border Margin: ${page.pageBorderMargin.toStringAsFixed(0)} pt',
+                      style: const TextStyle(fontSize: 11),
+                    ),
+                    Slider(
+                      value: page.pageBorderMargin.clamp(4.0, 60.0),
+                      min: 4.0,
+                      max: 60.0,
+                      divisions: 28,
+                      onChanged: (v) {
+                        page.pageBorderMargin = v;
+                        dirty = true;
+                        setSheet(() {});
+                        setState(() {});
+                      },
+                    ),
+                  ],
+                  const Divider(),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    title: const Text('Hide background PDF / image'),
+                    subtitle: const Text(
+                      'Final PDF renders only your fields & shapes cleanly',
+                    ),
                     value: page.hideBackground,
                     onChanged: (v) {
                       _checkpoint();
@@ -705,8 +1341,12 @@ class _CustomTemplateEditorScreenState
                     },
                   ),
                   SwitchListTile(
-                    title: const Text('Hide original text with white cover'),
-                    subtitle: const Text('Covers original PDF text so editable text looks exactly like source, no double layer'),
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    title: const Text('Mask original text under fields'),
+                    subtitle: const Text(
+                      'Covers original PDF text cleanly to avoid double layers',
+                    ),
                     value: page.hideOriginalText,
                     onChanged: (v) {
                       _checkpoint();
@@ -715,23 +1355,29 @@ class _CustomTemplateEditorScreenState
                       setState(() {});
                     },
                   ),
+                  Text(
+                    'Background opacity: ${(page.backgroundOpacity * 100).toStringAsFixed(0)}%',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
                   Slider(
-                    label: 'Background opacity ${ (page.backgroundOpacity*100).toStringAsFixed(0)}%',
-                    value: page.backgroundOpacity,
+                    value: page.backgroundOpacity.clamp(0.0, 1.0),
                     min: 0,
                     max: 1,
                     divisions: 20,
                     onChanged: (v) {
-                      setSheet(() => page.backgroundOpacity = v);
+                      page.backgroundOpacity = v;
+                      dirty = true;
+                      setSheet(() {});
                       setState(() {});
                     },
                   ),
                   const SizedBox(height: 8),
-                  const Text('Tip: Use Smart Editable button to convert existing PDF text into editable fields at same positions. Then hide background if you want only text.', style: TextStyle(fontSize: 11, color: Colors.grey)),
-                  const SizedBox(height: 12),
-                  FilledButton(
-                    onPressed: () => Navigator.pop(ctx),
-                    child: const Text('Close — preview behind updates'),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('Done'),
+                    ),
                   ),
                 ],
               ),
@@ -779,16 +1425,26 @@ class _CustomTemplateEditorScreenState
       builder: (context) => StatefulBuilder(
         builder: (context, sheetSetState) => SafeArea(
           child: SizedBox(
-            height: MediaQuery.sizeOf(context).height * 0.65,
+            height: MediaQuery.sizeOf(context).height * 0.70,
             child: Column(
               children: [
-                const ListTile(
-                  leading: Icon(Icons.layers_outlined),
+                ListTile(
+                  leading: const Icon(Icons.layers_outlined),
                   title: Text(
-                    'Layers',
-                    style: TextStyle(fontWeight: FontWeight.bold),
+                    'Layers (${page.elements.length})',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
-                  subtitle: Text('Last item is drawn on top'),
+                  subtitle: const Text('Topmost item is at the bottom of the list'),
+                  trailing: _clipboardElement != null
+                      ? TextButton.icon(
+                          onPressed: () {
+                            _pasteClipboardElement();
+                            sheetSetState(() {});
+                          },
+                          icon: const Icon(Icons.paste, size: 16),
+                          label: const Text('Paste'),
+                        )
+                      : null,
                 ),
                 const Divider(height: 1),
                 Expanded(
@@ -800,7 +1456,7 @@ class _CustomTemplateEditorScreenState
                         selected: e.id == selectedId,
                         leading: Icon(_iconFor(e.type)),
                         title: Text(e.label.isEmpty ? e.type.label : e.label),
-                        subtitle: Text(e.keyName),
+                        subtitle: Text('${e.keyName} • ${e.type.label}'),
                         onTap: () {
                           selectedId = e.id;
                           setState(() {});
@@ -809,6 +1465,18 @@ class _CustomTemplateEditorScreenState
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            IconButton(
+                              tooltip: e.hidden ? 'Show' : 'Hide',
+                              icon: Icon(
+                                e.hidden ? Icons.visibility_off : Icons.visibility,
+                              ),
+                              onPressed: () {
+                                _checkpoint();
+                                e.hidden = !e.hidden;
+                                setState(() {});
+                                sheetSetState(() {});
+                              },
+                            ),
                             IconButton(
                               icon: Icon(
                                 e.locked ? Icons.lock : Icons.lock_open,
@@ -821,6 +1489,20 @@ class _CustomTemplateEditorScreenState
                               },
                             ),
                             IconButton(
+                              tooltip: 'Move down',
+                              icon: const Icon(Icons.keyboard_arrow_down),
+                              onPressed: index == 0
+                                  ? null
+                                  : () {
+                                      _checkpoint();
+                                      page.elements.removeAt(index);
+                                      page.elements.insert(index - 1, e);
+                                      setState(() {});
+                                      sheetSetState(() {});
+                                    },
+                            ),
+                            IconButton(
+                              tooltip: 'Move up',
                               icon: const Icon(Icons.keyboard_arrow_up),
                               onPressed: index == page.elements.length - 1
                                   ? null
@@ -831,6 +1513,17 @@ class _CustomTemplateEditorScreenState
                                       setState(() {});
                                       sheetSetState(() {});
                                     },
+                            ),
+                            IconButton(
+                              tooltip: 'Delete',
+                              icon: const Icon(Icons.delete_outline, color: Colors.red),
+                              onPressed: () {
+                                _checkpoint();
+                                page.elements.removeAt(index);
+                                if (selectedId == e.id) selectedId = null;
+                                setState(() {});
+                                sheetSetState(() {});
+                              },
                             ),
                           ],
                         ),
@@ -853,23 +1546,27 @@ class _CustomTemplateEditorScreenState
       canPop: !dirty,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
-        if (await _confirmLeave() && context.mounted)
+        if (await _confirmLeave() && context.mounted) {
           Navigator.pop(context, true);
+        }
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(template.name, overflow: TextOverflow.ellipsis),
-              Text(
-                'Page ${pageIndex + 1}/${template.pages.length}',
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.normal,
+          title: GestureDetector(
+            onTap: _editTemplateSettings,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(template.name, overflow: TextOverflow.ellipsis),
+                Text(
+                  'Page ${pageIndex + 1}/${template.pages.length} • ${page.widthPoints.round()}×${page.heightPoints.round()}pt',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.normal,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           actions: [
             IconButton(
@@ -883,9 +1580,14 @@ class _CustomTemplateEditorScreenState
               icon: const Icon(Icons.redo),
             ),
             IconButton(
-              tooltip: 'Preview vector PDF',
-              onPressed: busy ? null : _preview,
-              icon: const Icon(Icons.visibility_outlined),
+              tooltip: cleanPreview ? 'Show design guides' : 'Clean preview',
+              onPressed: () => setState(() {
+                cleanPreview = !cleanPreview;
+                if (cleanPreview) selectedId = null;
+              }),
+              icon: Icon(
+                cleanPreview ? Icons.visibility : Icons.visibility_outlined,
+              ),
             ),
             IconButton(
               tooltip: 'Save',
@@ -895,14 +1597,26 @@ class _CustomTemplateEditorScreenState
             PopupMenuButton<String>(
               onSelected: (value) {
                 switch (value) {
-                  case 'generate':
-                    Navigator.push(
+                  case 'gen_single':
+                    _saveAndOpenGenerator(initialTab: 0);
+                    break;
+                  case 'gen_multi':
+                    _saveAndOpenGenerator(initialTab: 1);
+                    break;
+                  case 'csv_template':
+                    showCsvTemplateExportSheet(
                       context,
-                      MaterialPageRoute(
-                        builder: (_) =>
-                            CustomTemplateGenerateScreen(template: template),
-                      ),
+                      SpreadsheetTemplateService.customTemplateSpec(template),
                     );
+                    break;
+                  case 'preview_pdf':
+                    _preview();
+                    break;
+                  case 'settings':
+                    _editTemplateSettings();
+                    break;
+                  case 'page_size':
+                    _showPageSizeDialog();
                     break;
                   case 'smart_editable':
                     _smartMakeEditable();
@@ -922,6 +1636,12 @@ class _CustomTemplateEditorScreenState
                   case 'layers':
                     _showLayers();
                     break;
+                  case 'paste_el':
+                    _pasteClipboardElement();
+                    break;
+                  case 'duplicate_page':
+                    _duplicatePage();
+                    break;
                   case 'image_page':
                     _addImagePage();
                     break;
@@ -935,40 +1655,97 @@ class _CustomTemplateEditorScreenState
               },
               itemBuilder: (_) => [
                 const PopupMenuItem(
-                  value: 'generate',
+                  value: 'gen_single',
                   child: ListTile(
-                    leading: Icon(Icons.play_arrow),
-                    title: Text('Generate documents'),
+                    leading: Icon(Icons.description_outlined, color: Colors.indigo),
+                    title: Text('Generate Single Document', style: TextStyle(fontWeight: FontWeight.bold)),
                   ),
                 ),
-                PopupMenuItem(
-                  value: 'smart_editable',
+                const PopupMenuItem(
+                  value: 'gen_multi',
                   child: ListTile(
-                    leading: const Icon(Icons.auto_fix_high, color: Colors.deepPurple),
-                    title: const Text('Smart Editable — make existing text editable inside', style: TextStyle(fontWeight: FontWeight.bold)),
-                    subtitle: const Text('Removes picture, converts PDF text to editable fields', style: TextStyle(fontSize: 10)),
+                    leading: Icon(Icons.dynamic_feed_outlined, color: Colors.deepPurple),
+                    title: Text('Multi / Batch Generate', style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                ),
+                const PopupMenuItem(
+                  value: 'csv_template',
+                  child: ListTile(
+                    leading: Icon(Icons.table_chart_outlined),
+                    title: Text('Download CSV / XLSX Data Template'),
+                  ),
+                ),
+                const PopupMenuItem(
+                  value: 'preview_pdf',
+                  child: ListTile(
+                    leading: Icon(Icons.picture_as_pdf_outlined),
+                    title: Text('Preview Vector PDF'),
+                  ),
+                ),
+                const PopupMenuDivider(),
+                const PopupMenuItem(
+                  value: 'settings',
+                  child: ListTile(
+                    leading: Icon(Icons.drive_file_rename_outline),
+                    title: Text('Template name & grid settings'),
+                  ),
+                ),
+                const PopupMenuItem(
+                  value: 'page_size',
+                  child: ListTile(
+                    leading: Icon(Icons.aspect_ratio),
+                    title: Text('Page size & orientation'),
                   ),
                 ),
                 PopupMenuItem(
                   value: 'page_settings',
                   child: ListTile(
-                    leading: const Icon(Icons.settings_outlined),
-                    title: Text('Page Settings — hide background / cover original text ${page.hideBackground ? "(BG hidden)" : ""}'),
+                    leading: const Icon(Icons.palette_outlined),
+                    title: Text(
+                      'Page background, color & border ${page.hideBackground ? "(BG Hidden)" : ""}',
+                    ),
+                  ),
+                ),
+                const PopupMenuItem(
+                  value: 'smart_editable',
+                  child: ListTile(
+                    leading: Icon(Icons.auto_fix_high, color: Colors.deepPurple),
+                    title: Text('Perfect Replica Mode'),
+                    subtitle: Text(
+                      'Extract bilingual text fields & mask original',
+                      style: TextStyle(fontSize: 10),
+                    ),
                   ),
                 ),
                 PopupMenuItem(
                   value: 'hide_bg',
                   child: ListTile(
-                    leading: Icon(page.hideBackground ? Icons.visibility_off : Icons.visibility, color: page.hideBackground ? Colors.red : null),
-                    title: Text(page.hideBackground ? 'Show background again' : 'Hide background picture (picture na thake)'),
+                    leading: Icon(
+                      page.hideBackground
+                          ? Icons.visibility_off
+                          : Icons.visibility,
+                      color: page.hideBackground ? Colors.red : null,
+                    ),
+                    title: Text(
+                      page.hideBackground
+                          ? 'Show background again'
+                          : 'Hide background picture',
+                    ),
                   ),
                 ),
                 PopupMenuItem(
                   value: 'hide_text',
                   child: ListTile(
-                    leading: Icon(page.hideOriginalText ? Icons.text_fields : Icons.layers_clear),
-                    title: Text(page.hideOriginalText ? 'Show original text' : 'Hide original text with white cover'),
-                    subtitle: const Text('Makes editable look exactly like source, no double layer', style: TextStyle(fontSize: 10)),
+                    leading: Icon(
+                      page.hideOriginalText
+                          ? Icons.text_fields
+                          : Icons.layers_clear,
+                    ),
+                    title: Text(
+                      page.hideOriginalText
+                          ? 'Show original text'
+                          : 'Cover original text with white',
+                    ),
                   ),
                 ),
                 const PopupMenuDivider(),
@@ -986,7 +1763,22 @@ class _CustomTemplateEditorScreenState
                     title: Text('Layers'),
                   ),
                 ),
+                if (_clipboardElement != null)
+                  const PopupMenuItem(
+                    value: 'paste_el',
+                    child: ListTile(
+                      leading: Icon(Icons.content_paste),
+                      title: Text('Paste copied element'),
+                    ),
+                  ),
                 const PopupMenuDivider(),
+                const PopupMenuItem(
+                  value: 'duplicate_page',
+                  child: ListTile(
+                    leading: Icon(Icons.copy_all),
+                    title: Text('Duplicate current page'),
+                  ),
+                ),
                 const PopupMenuItem(
                   value: 'image_page',
                   child: ListTile(
@@ -1020,31 +1812,57 @@ class _CustomTemplateEditorScreenState
         ),
         body: Column(
           children: [
-            if (page.elements.isEmpty || (page.elements.length < 3 && page.backgroundPath.isNotEmpty))
+            if ((page.elements.isEmpty ||
+                    (page.elements.length < 3 &&
+                        page.backgroundPath.isNotEmpty)) &&
+                page.backgroundType != StudioBackgroundType.blank)
               Material(
                 color: Colors.deepPurple.shade50,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
                   child: Row(
                     children: [
-                      const Icon(Icons.auto_fix_high, color: Colors.deepPurple, size: 20),
+                      const Icon(
+                        Icons.auto_fix_high,
+                        color: Colors.deepPurple,
+                        size: 20,
+                      ),
                       const SizedBox(width: 8),
                       const Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('Perfect Replica Mode', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.deepPurple)),
-                            Text('Bangla+English, image/icon/border editable. Tap to make perfect replica.', style: TextStyle(fontSize: 10)),
+                            Text(
+                              'Perfect Replica Mode',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12,
+                                color: Colors.deepPurple,
+                              ),
+                            ),
+                            Text(
+                              'Auto-extract Bangla + English fields from imported PDF/image',
+                              style: TextStyle(fontSize: 10),
+                            ),
                           ],
                         ),
                       ),
                       FilledButton.icon(
                         onPressed: busy ? null : _smartMakeEditable,
                         icon: const Icon(Icons.auto_awesome, size: 16),
-                        label: const Text('Replica', style: TextStyle(fontSize: 11)),
+                        label: const Text(
+                          'Replica',
+                          style: TextStyle(fontSize: 11),
+                        ),
                         style: FilledButton.styleFrom(
                           backgroundColor: Colors.deepPurple,
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
                         ),
                       ),
                     ],
@@ -1054,7 +1872,7 @@ class _CustomTemplateEditorScreenState
             Material(
               color: Theme.of(context).colorScheme.surfaceContainerHighest,
               child: SizedBox(
-                height: 48,
+                height: 44,
                 child: Row(
                   children: [
                     IconButton(
@@ -1073,10 +1891,10 @@ class _CustomTemplateEditorScreenState
                         itemBuilder: (_, i) => Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 3,
-                            vertical: 6,
+                            vertical: 5,
                           ),
                           child: ChoiceChip(
-                            label: Text('${i + 1}'),
+                            label: Text('P${i + 1}'),
                             selected: i == pageIndex,
                             onSelected: (_) => setState(() {
                               pageIndex = i;
@@ -1096,64 +1914,132 @@ class _CustomTemplateEditorScreenState
                       icon: const Icon(Icons.chevron_right),
                     ),
                     IconButton(
+                      tooltip: 'Page Settings',
+                      onPressed: _showPageSettings,
+                      icon: const Icon(Icons.tune, size: 19),
+                    ),
+                    IconButton(
                       tooltip: 'Move page left',
                       onPressed: pageIndex == 0 ? null : () => _reorderPage(-1),
-                      icon: const Icon(Icons.swap_horiz),
+                      icon: const Icon(Icons.swap_horiz, size: 19),
                     ),
                   ],
                 ),
               ),
             ),
             Expanded(child: _canvas()),
-            if (selectedElement != null)
+            if (selectedElement != null && !cleanPreview)
               Material(
                 elevation: 4,
                 color: Theme.of(context).colorScheme.surface,
                 child: SizedBox(
                   height: 50,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      IconButton(
-                        tooltip: 'Properties',
-                        onPressed: () => _openProperties(selectedElement),
-                        icon: const Icon(Icons.tune),
-                      ),
-                      IconButton(
-                        tooltip: 'Duplicate',
-                        onPressed: _duplicateSelected,
-                        icon: const Icon(Icons.copy),
-                      ),
-                      IconButton(
-                        tooltip: 'Send backward',
-                        onPressed: () => _moveLayer(-1),
-                        icon: const Icon(Icons.flip_to_back),
-                      ),
-                      IconButton(
-                        tooltip: 'Bring forward',
-                        onPressed: () => _moveLayer(1),
-                        icon: const Icon(Icons.flip_to_front),
-                      ),
-                      IconButton(
-                        tooltip: selectedElement.locked ? 'Unlock' : 'Lock',
-                        onPressed: () {
-                          _checkpoint();
-                          selectedElement.locked = !selectedElement.locked;
-                          setState(() {});
-                        },
-                        icon: Icon(
-                          selectedElement.locked ? Icons.lock : Icons.lock_open,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Row(
+                      children: [
+                        IconButton(
+                          tooltip: 'Quick edit value',
+                          onPressed: _quickEditSelected,
+                          icon: const Icon(Icons.edit_note),
                         ),
-                      ),
-                      IconButton(
-                        tooltip: 'Delete',
-                        onPressed: _deleteSelected,
-                        icon: const Icon(
-                          Icons.delete_outline,
-                          color: Colors.red,
+                        IconButton(
+                          tooltip: 'All properties',
+                          onPressed: () => _openProperties(selectedElement),
+                          icon: const Icon(Icons.tune),
                         ),
-                      ),
-                    ],
+                        PopupMenuButton<String>(
+                          tooltip: 'Align to page',
+                          icon: const Icon(Icons.align_horizontal_center),
+                          onSelected: _alignSelected,
+                          itemBuilder: (_) => const [
+                            PopupMenuItem(value: 'left', child: Text('Align Left')),
+                            PopupMenuItem(value: 'center_h', child: Text('Center Horizontally')),
+                            PopupMenuItem(value: 'right', child: Text('Align Right')),
+                            PopupMenuDivider(),
+                            PopupMenuItem(value: 'top', child: Text('Align Top')),
+                            PopupMenuItem(value: 'center_v', child: Text('Center Vertically')),
+                            PopupMenuItem(value: 'bottom', child: Text('Align Bottom')),
+                            PopupMenuDivider(),
+                            PopupMenuItem(value: 'full_w', child: Text('Fit Full Width')),
+                            PopupMenuItem(value: 'square', child: Text('Make Square (1:1)')),
+                          ],
+                        ),
+                        IconButton(
+                          tooltip: 'Nudge left',
+                          onPressed: () => _nudgeSelected(-0.004, 0),
+                          icon: const Icon(Icons.arrow_left),
+                        ),
+                        IconButton(
+                          tooltip: 'Nudge right',
+                          onPressed: () => _nudgeSelected(0.004, 0),
+                          icon: const Icon(Icons.arrow_right),
+                        ),
+                        IconButton(
+                          tooltip: 'Nudge up',
+                          onPressed: () => _nudgeSelected(0, -0.004),
+                          icon: const Icon(Icons.arrow_drop_up),
+                        ),
+                        IconButton(
+                          tooltip: 'Nudge down',
+                          onPressed: () => _nudgeSelected(0, 0.004),
+                          icon: const Icon(Icons.arrow_drop_down),
+                        ),
+                        IconButton(
+                          tooltip: 'Duplicate',
+                          onPressed: _duplicateSelected,
+                          icon: const Icon(Icons.copy),
+                        ),
+                        IconButton(
+                          tooltip: 'Copy element (for pasting on any page)',
+                          onPressed: _copyElementToClipboard,
+                          icon: const Icon(Icons.content_copy, size: 19),
+                        ),
+                        IconButton(
+                          tooltip: 'Copy style',
+                          onPressed: _copyStyleFromSelected,
+                          icon: const Icon(Icons.format_paint, size: 19),
+                        ),
+                        if (_copiedStyle != null)
+                          IconButton(
+                            tooltip: 'Paste style',
+                            onPressed: _pasteStyleToSelected,
+                            icon: const Icon(Icons.style, color: Colors.deepPurple),
+                          ),
+                        IconButton(
+                          tooltip: 'Send backward',
+                          onPressed: () => _moveLayer(-1),
+                          icon: const Icon(Icons.flip_to_back),
+                        ),
+                        IconButton(
+                          tooltip: 'Bring forward',
+                          onPressed: () => _moveLayer(1),
+                          icon: const Icon(Icons.flip_to_front),
+                        ),
+                        IconButton(
+                          tooltip: selectedElement.locked ? 'Unlock' : 'Lock',
+                          onPressed: () {
+                            _checkpoint();
+                            selectedElement.locked = !selectedElement.locked;
+                            setState(() {});
+                          },
+                          icon: Icon(
+                            selectedElement.locked
+                                ? Icons.lock
+                                : Icons.lock_open,
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Delete',
+                          onPressed: _deleteSelected,
+                          icon: const Icon(
+                            Icons.delete_outline,
+                            color: Colors.red,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -1171,7 +2057,7 @@ class _CustomTemplateEditorScreenState
                         icon: const Icon(Icons.add),
                         label: const Text('Element'),
                       ),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 4),
                       IconButton(
                         tooltip: 'Layers',
                         onPressed: _showLayers,
@@ -1207,19 +2093,16 @@ class _CustomTemplateEditorScreenState
                         onPressed: busy ? null : _runOcr,
                         icon: const Icon(Icons.text_snippet_outlined),
                       ),
-                      IconButton(
-                        tooltip: 'Generate',
-                        onPressed: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => CustomTemplateGenerateScreen(
-                              template: template,
-                            ),
-                          ),
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: FilledButton.tonalIcon(
+                          onPressed: busy
+                              ? null
+                              : () => _saveAndOpenGenerator(initialTab: 0),
+                          icon: const Icon(Icons.play_arrow, size: 18),
+                          label: const Text('Generate'),
                         ),
-                        icon: const Icon(Icons.play_circle_outline),
                       ),
-                      const SizedBox(width: 6),
                     ],
                   ),
                 ),
@@ -1266,8 +2149,11 @@ class _CustomTemplateEditorScreenState
     final preview = page.previewPath.isNotEmpty
         ? template.resolvePath(page.previewPath)
         : (page.backgroundType == StudioBackgroundType.image
-              ? template.resolvePath(page.backgroundPath)
-              : '');
+            ? template.resolvePath(page.backgroundPath)
+            : '');
+    final showBg = !page.hideBackground && page.backgroundOpacity > 0.01;
+    final canvasScale = width / page.widthPoints;
+
     return GestureDetector(
       onTap: zoomMode ? null : () => setState(() => selectedId = null),
       child: Container(
@@ -1275,45 +2161,84 @@ class _CustomTemplateEditorScreenState
         height: height,
         clipBehavior: Clip.hardEdge,
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: Color(page.backgroundColorArgb),
           boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 8)],
         ),
         child: Stack(
           clipBehavior: Clip.hardEdge,
           children: [
-            // Background — use contain to avoid stretched aspect ratio
-            if (preview.isNotEmpty && File(preview).existsSync())
+            if (showBg && preview.isNotEmpty && File(preview).existsSync())
               Positioned.fill(
-                child: Image.file(
-                  File(preview),
-                  fit: BoxFit.contain,
-                  alignment: Alignment.center,
+                child: Opacity(
+                  opacity: page.backgroundOpacity.clamp(0.0, 1.0),
+                  child: Image.file(
+                    File(preview),
+                    fit: BoxFit.contain,
+                    alignment: Alignment.center,
+                  ),
                 ),
               ),
-            if (preview.isEmpty &&
+            if (showBg &&
+                preview.isEmpty &&
                 page.backgroundType == StudioBackgroundType.pdf)
-              const Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.picture_as_pdf, size: 46, color: Colors.red),
-                    Text(
-                      'Vector PDF background\nPreview unavailable',
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
+              Center(
+                child: Opacity(
+                  opacity: page.backgroundOpacity.clamp(0.0, 1.0),
+                  child: const Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.picture_as_pdf, size: 46, color: Colors.red),
+                      Text(
+                        'Vector PDF background\nPreview unavailable',
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            if (showGrid)
+            if (page.showPageBorder && page.pageBorderWidth > 0)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Padding(
+                    padding: EdgeInsets.all(
+                      page.pageBorderMargin.clamp(2.0, 100.0) * canvasScale,
+                    ),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        border: Border.all(
+                          color: Color(page.pageBorderColorArgb),
+                          width: math.max(0.5, page.pageBorderWidth * canvasScale),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            if (showBg && page.hideOriginalText)
+              for (final element in page.elements)
+                if (element.type.isTextLike)
+                  Positioned(
+                    left: math.max(0.0, element.x * width - 4.0 * canvasScale),
+                    top: math.max(0.0, element.y * height - 4.0 * canvasScale),
+                    width: element.width * width + 8.0 * canvasScale,
+                    height: element.height * height + 8.0 * canvasScale,
+                    child: const ColoredBox(color: Colors.white),
+                  ),
+            if (showGrid && !cleanPreview)
               Positioned.fill(
                 child: IgnorePointer(
                   child: CustomPaint(
-                    painter: _GridPainter(step: template.gridStep),
+                    painter: _GridPainter(
+                      step: template.gridStep,
+                      highlightCenterH: _snapCenterH,
+                      highlightCenterV: _snapCenterV,
+                    ),
                   ),
                 ),
               ),
             for (final element in page.elements)
-              _elementWidget(element, width, height),
+              if (!cleanPreview || !element.hidden)
+                _elementWidget(element, width, height),
           ],
         ),
       ),
@@ -1325,7 +2250,7 @@ class _CustomTemplateEditorScreenState
     double canvasWidth,
     double canvasHeight,
   ) {
-    final isSelected = e.id == selectedId;
+    final isSelected = !cleanPreview && e.id == selectedId;
     final left = e.x * canvasWidth;
     final top = e.y * canvasHeight;
     final width = e.width * canvasWidth;
@@ -1339,24 +2264,54 @@ class _CustomTemplateEditorScreenState
         angle: e.rotation * math.pi / 180,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: zoomMode ? null : () => setState(() => selectedId = e.id),
-          onDoubleTap: zoomMode ? null : () => _openProperties(e),
-          onPanStart: zoomMode || e.locked
+          onTap: zoomMode || cleanPreview
+              ? null
+              : () => setState(() => selectedId = e.id),
+          onDoubleTap:
+              zoomMode || cleanPreview ? null : () => _openProperties(e),
+          onPanStart: zoomMode || cleanPreview || e.locked
               ? null
               : (_) {
                   _checkpoint();
                   selectedId = e.id;
                 },
-          onPanUpdate: zoomMode || e.locked
+          onPanUpdate: zoomMode || cleanPreview || e.locked
               ? null
               : (details) {
-                  e.x = _snap(
+                  var nx = _snap(
                     e.x + details.delta.dx / canvasWidth,
-                  ).clamp(0, 1 - e.width).toDouble();
-                  e.y = _snap(
+                  ).clamp(0.0, 1.0 - e.width).toDouble();
+                  var ny = _snap(
                     e.y + details.delta.dy / canvasHeight,
-                  ).clamp(0, 1 - e.height).toDouble();
+                  ).clamp(0.0, 1.0 - e.height).toDouble();
+
+                  final centerX = nx + e.width / 2;
+                  final centerY = ny + e.height / 2;
+                  var snapH = false;
+                  var snapV = false;
+                  if ((centerX - 0.5).abs() < 0.012) {
+                    nx = 0.5 - e.width / 2;
+                    snapH = true;
+                  }
+                  if ((centerY - 0.5).abs() < 0.012) {
+                    ny = 0.5 - e.height / 2;
+                    snapV = true;
+                  }
+                  e.x = nx.clamp(0.0, 1.0 - e.width).toDouble();
+                  e.y = ny.clamp(0.0, 1.0 - e.height).toDouble();
+                  _snapCenterH = snapH;
+                  _snapCenterV = snapV;
                   setState(() {});
+                },
+          onPanEnd: zoomMode || cleanPreview
+              ? null
+              : (_) {
+                  if (_snapCenterH || _snapCenterV) {
+                    setState(() {
+                      _snapCenterH = false;
+                      _snapCenterV = false;
+                    });
+                  }
                 },
           child: Stack(
             clipBehavior: Clip.none,
@@ -1365,14 +2320,14 @@ class _CustomTemplateEditorScreenState
                 child: Container(
                   decoration: BoxDecoration(
                     color: isSelected
-                        ? Colors.blue.withOpacity(0.08)
+                        ? Colors.blue.withValues(alpha: 0.06)
                         : Colors.transparent,
                     border: Border.all(
                       color: isSelected
                           ? Colors.blue
-                          : (e.locked
-                                ? Colors.orange.withOpacity(0.8)
-                                : Colors.transparent),
+                          : (!cleanPreview && e.locked
+                              ? Colors.orange.withValues(alpha: 0.8)
+                              : Colors.transparent),
                       width: isSelected ? 1.5 : 1,
                     ),
                   ),
@@ -1382,39 +2337,83 @@ class _CustomTemplateEditorScreenState
                   ),
                 ),
               ),
-              if (isSelected && !e.locked && !zoomMode)
-                Positioned(
-                  right: -8,
-                  bottom: -8,
-                  child: GestureDetector(
-                    onPanStart: (_) => _checkpoint(),
-                    onPanUpdate: (details) {
-                      e.width = _snap(
-                        e.width + details.delta.dx / canvasWidth,
-                      ).clamp(0.02, 1 - e.x).toDouble();
-                      e.height = _snap(
-                        e.height + details.delta.dy / canvasHeight,
-                      ).clamp(0.01, 1 - e.y).toDouble();
-                      setState(() {});
-                    },
-                    child: Container(
-                      width: 18,
-                      height: 18,
-                      decoration: BoxDecoration(
-                        color: Colors.blue,
-                        border: Border.all(color: Colors.white, width: 2),
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                  ),
+              if (isSelected && !e.locked && !zoomMode) ...[
+                // Top-left handle
+                _resizeHandle(
+                  left: -7,
+                  top: -7,
+                  onUpdate: (dx, dy) {
+                    final oldRight = e.x + e.width;
+                    final oldBottom = e.y + e.height;
+                    final newX = _snap(e.x + dx / canvasWidth)
+                        .clamp(0.0, oldRight - 0.02)
+                        .toDouble();
+                    final newY = _snap(e.y + dy / canvasHeight)
+                        .clamp(0.0, oldBottom - 0.01)
+                        .toDouble();
+                    e.x = newX;
+                    e.y = newY;
+                    e.width = (oldRight - newX).clamp(0.02, 1.0);
+                    e.height = (oldBottom - newY).clamp(0.01, 1.0);
+                    setState(() {});
+                  },
                 ),
-              if (e.locked)
+                // Top-right handle
+                _resizeHandle(
+                  right: -7,
+                  top: -7,
+                  onUpdate: (dx, dy) {
+                    final oldBottom = e.y + e.height;
+                    final newY = _snap(e.y + dy / canvasHeight)
+                        .clamp(0.0, oldBottom - 0.01)
+                        .toDouble();
+                    e.width = _snap(e.width + dx / canvasWidth)
+                        .clamp(0.02, 1.0 - e.x)
+                        .toDouble();
+                    e.y = newY;
+                    e.height = (oldBottom - newY).clamp(0.01, 1.0);
+                    setState(() {});
+                  },
+                ),
+                // Bottom-left handle
+                _resizeHandle(
+                  left: -7,
+                  bottom: -7,
+                  onUpdate: (dx, dy) {
+                    final oldRight = e.x + e.width;
+                    final newX = _snap(e.x + dx / canvasWidth)
+                        .clamp(0.0, oldRight - 0.02)
+                        .toDouble();
+                    e.x = newX;
+                    e.width = (oldRight - newX).clamp(0.02, 1.0);
+                    e.height = _snap(e.height + dy / canvasHeight)
+                        .clamp(0.01, 1.0 - e.y)
+                        .toDouble();
+                    setState(() {});
+                  },
+                ),
+                // Bottom-right handle
+                _resizeHandle(
+                  right: -7,
+                  bottom: -7,
+                  onUpdate: (dx, dy) {
+                    e.width = _snap(e.width + dx / canvasWidth)
+                        .clamp(0.02, 1.0 - e.x)
+                        .toDouble();
+                    e.height = _snap(e.height + dy / canvasHeight)
+                        .clamp(0.01, 1.0 - e.y)
+                        .toDouble();
+                    setState(() {});
+                  },
+                ),
+              ],
+              if (!cleanPreview && e.locked)
                 const Positioned(
                   right: 2,
                   top: 2,
                   child: Icon(Icons.lock, size: 12, color: Colors.orange),
                 ),
-              if (e.hidden)
+              if (!cleanPreview && e.hidden)
                 const Positioned(
                   left: 2,
                   top: 2,
@@ -1431,15 +2430,41 @@ class _CustomTemplateEditorScreenState
     );
   }
 
+  Widget _resizeHandle({
+    double? left,
+    double? right,
+    double? top,
+    double? bottom,
+    required void Function(double dx, double dy) onUpdate,
+  }) {
+    return Positioned(
+      left: left,
+      right: right,
+      top: top,
+      bottom: bottom,
+      child: GestureDetector(
+        onPanStart: (_) => _checkpoint(),
+        onPanUpdate: (d) => onUpdate(d.delta.dx, d.delta.dy),
+        child: Container(
+          width: 16,
+          height: 16,
+          decoration: BoxDecoration(
+            color: Colors.blue,
+            border: Border.all(color: Colors.white, width: 2),
+            shape: BoxShape.circle,
+          ),
+        ),
+      ),
+    );
+  }
+
   String _resolveFontFamily(StudioElement e, String text) {
     final hasBengali = RegExp(r'[\u0980-\u09FF]').hasMatch(text);
     if (hasBengali && e.fontFamily != 'custom') return 'NotoSansBengali';
     if (e.fontFamily == 'custom' && e.fontPath.isNotEmpty) {
       final loaded = _customFontFamilyMap[e.fontPath];
       if (loaded != null) return loaded;
-      // Trigger async load for next frame
       _loadCustomFont(e);
-      // If text is Bengali but custom font failed, fallback to Bengali
       if (hasBengali) return 'NotoSansBengali';
       return 'NotoSans';
     }
@@ -1452,48 +2477,99 @@ class _CustomTemplateEditorScreenState
   }
 
   Widget _elementPreview(StudioElement e, double canvasWidth) {
+    final scale = canvasWidth / page.widthPoints;
+    final boxBorder = e.borderWidth > 0
+        ? Border.all(
+            color: Color(e.borderColorArgb),
+            width: math.max(0.5, e.borderWidth * scale),
+          )
+        : null;
+    final boxRadius = e.borderRadius > 0
+        ? BorderRadius.circular(e.borderRadius * scale)
+        : null;
+
     if (e.type.isTextLike) {
-      final scale = canvasWidth / page.widthPoints;
       final displayText = e.sampleValue.isEmpty ? e.label : e.sampleValue;
       final fontFamily = _resolveFontFamily(e, displayText);
-      return Align(
-        alignment: switch (e.alignment) {
-          StudioTextAlignment.left => Alignment.centerLeft,
-          StudioTextAlignment.center => Alignment.center,
-          StudioTextAlignment.right => Alignment.centerRight,
-          StudioTextAlignment.justify => Alignment.center,
-        },
-        child: Text(
-          displayText,
-          maxLines: e.type == StudioElementType.multilineText ? null : 1,
-          overflow: TextOverflow.clip,
-          textAlign: switch (e.alignment) {
-            StudioTextAlignment.left => TextAlign.left,
-            StudioTextAlignment.center => TextAlign.center,
-            StudioTextAlignment.right => TextAlign.right,
-            StudioTextAlignment.justify => TextAlign.justify,
-          },
-          style: TextStyle(
-            fontFamily: fontFamily,
-            color: Color(e.colorArgb),
-            fontSize: math.max(4, e.fontSize * scale),
-            fontWeight: e.bold ? FontWeight.bold : FontWeight.normal,
-            fontStyle: e.italic ? FontStyle.italic : FontStyle.normal,
-            decoration: e.underline ? TextDecoration.underline : null,
+      final hAlign = switch (e.alignment) {
+        StudioTextAlignment.left => -1.0,
+        StudioTextAlignment.center => 0.0,
+        StudioTextAlignment.right => 1.0,
+        StudioTextAlignment.justify => 0.0,
+      };
+      final vAlign = switch (e.verticalAlignment) {
+        StudioVerticalAlignment.top => -1.0,
+        StudioVerticalAlignment.middle => 0.0,
+        StudioVerticalAlignment.bottom => 1.0,
+      };
+      return Container(
+        padding: EdgeInsets.all(e.padding * scale),
+        decoration: BoxDecoration(
+          color: Color(e.fillColorArgb),
+          border: boxBorder,
+          borderRadius: boxRadius,
+        ),
+        child: Align(
+          alignment: Alignment(hAlign, vAlign),
+          child: Text(
+            displayText,
+            maxLines: e.type == StudioElementType.multilineText ? null : 1,
+            overflow: TextOverflow.clip,
+            textAlign: switch (e.alignment) {
+              StudioTextAlignment.left => TextAlign.left,
+              StudioTextAlignment.center => TextAlign.center,
+              StudioTextAlignment.right => TextAlign.right,
+              StudioTextAlignment.justify => TextAlign.justify,
+            },
+            style: TextStyle(
+              fontFamily: fontFamily,
+              color: Color(e.colorArgb),
+              fontSize: math.max(4, e.fontSize * scale),
+              height: e.lineHeight,
+              letterSpacing: e.letterSpacing * scale,
+              fontWeight: e.bold ? FontWeight.bold : FontWeight.normal,
+              fontStyle: e.italic ? FontStyle.italic : FontStyle.normal,
+              decoration: e.underline ? TextDecoration.underline : null,
+            ),
           ),
         ),
       );
     }
     if (e.type.isImageLike) {
       final path = e.assetPath.isEmpty ? '' : template.resolvePath(e.assetPath);
+      final fit = switch (e.imageFit) {
+        StudioImageFit.contain => BoxFit.contain,
+        StudioImageFit.cover => BoxFit.cover,
+        StudioImageFit.fill => BoxFit.fill,
+      };
+      Widget content;
       if (path.isNotEmpty && File(path).existsSync()) {
-        return Image.file(
+        content = Image.file(
           File(path),
-          fit: BoxFit.contain,
+          fit: fit,
           errorBuilder: (_, __, ___) => const Icon(Icons.broken_image),
         );
+      } else {
+        content = Center(child: Icon(_iconFor(e.type), color: Colors.blueGrey));
       }
-      return Center(child: Icon(_iconFor(e.type), color: Colors.blueGrey));
+      if (e.circularClip) {
+        content = ClipOval(child: content);
+      } else if (e.borderRadius > 0) {
+        content = ClipRRect(
+          borderRadius: BorderRadius.circular(e.borderRadius * scale),
+          child: content,
+        );
+      }
+      return Container(
+        padding: EdgeInsets.all(e.padding * scale),
+        decoration: BoxDecoration(
+          color: Color(e.fillColorArgb),
+          border: boxBorder,
+          shape: e.circularClip ? BoxShape.circle : BoxShape.rectangle,
+          borderRadius: e.circularClip ? null : boxRadius,
+        ),
+        child: content,
+      );
     }
     if (e.type == StudioElementType.checkbox) {
       final checked = {
@@ -1502,22 +2578,79 @@ class _CustomTemplateEditorScreenState
         'yes',
         'x',
       }.contains(e.defaultValue.toLowerCase());
-      return FittedBox(
-        child: Icon(checked ? Icons.check_box : Icons.check_box_outline_blank),
+      return Center(
+        child: AspectRatio(
+          aspectRatio: 1,
+          child: Container(
+            decoration: BoxDecoration(
+              color: Color(e.fillColorArgb),
+              border: Border.all(
+                color: Color(e.borderColorArgb),
+                width: math.max(1, e.borderWidth * scale),
+              ),
+              borderRadius: boxRadius,
+            ),
+            child: checked
+                ? switch (e.checkboxStyle) {
+                    StudioCheckboxStyle.tick =>
+                      Icon(Icons.check, color: Color(e.colorArgb), size: 16),
+                    StudioCheckboxStyle.cross =>
+                      Icon(Icons.close, color: Color(e.colorArgb), size: 16),
+                    StudioCheckboxStyle.solid => Container(
+                        margin: const EdgeInsets.all(3),
+                        decoration: BoxDecoration(
+                          color: Color(e.colorArgb),
+                          borderRadius: e.borderRadius > 0
+                              ? BorderRadius.circular(e.borderRadius * scale * 0.5)
+                              : null,
+                        ),
+                      ),
+                  }
+                : null,
+          ),
+        ),
       );
     }
-    if (e.type == StudioElementType.qrCode) {
-      return const FittedBox(child: Icon(Icons.qr_code_2));
-    }
-    if (e.type == StudioElementType.barcode) {
-      return const FittedBox(child: Icon(Icons.view_week));
+    if (e.type == StudioElementType.qrCode ||
+        e.type == StudioElementType.barcode) {
+      final value = e.sampleValue;
+      return CustomPaint(
+        painter: _LiveBarcodePainter(
+          data: value.isEmpty ? 'RGEN' : value,
+          isQr: e.type == StudioElementType.qrCode,
+          barcodeType: e.barcodeType,
+          showText: e.showBarcodeText,
+          color: Color(e.colorArgb),
+        ),
+        child: const SizedBox.expand(),
+      );
     }
     if (e.type == StudioElementType.line) {
-      return Center(
-        child: Container(
-          height: math.max(1, e.borderWidth),
-          color: Color(e.borderColorArgb),
+      return CustomPaint(
+        painter: _DashedShapePainter(
+          isLine: true,
+          isEllipse: false,
+          strokeColor: Color(e.borderColorArgb),
+          fillColor: Colors.transparent,
+          strokeWidth: math.max(1, e.borderWidth * scale),
+          dashed: e.dashed,
+          radius: 0,
         ),
+        child: const SizedBox.expand(),
+      );
+    }
+    if (e.dashed) {
+      return CustomPaint(
+        painter: _DashedShapePainter(
+          isLine: false,
+          isEllipse: e.type == StudioElementType.ellipse,
+          strokeColor: Color(e.borderColorArgb),
+          fillColor: Color(e.fillColorArgb),
+          strokeWidth: math.max(0.5, e.borderWidth * scale),
+          dashed: true,
+          radius: e.borderRadius * scale,
+        ),
+        child: const SizedBox.expand(),
       );
     }
     return Container(
@@ -1526,68 +2659,291 @@ class _CustomTemplateEditorScreenState
             ? BoxShape.circle
             : BoxShape.rectangle,
         color: Color(e.fillColorArgb),
-        border: Border.all(
-          color: Color(e.borderColorArgb),
-          width: math.max(1, e.borderWidth),
-        ),
+        border: boxBorder,
+        borderRadius: e.type == StudioElementType.ellipse ? null : boxRadius,
       ),
     );
   }
+}
+
+class _LiveBarcodePainter extends CustomPainter {
+  final String data;
+  final bool isQr;
+  final StudioBarcodeType barcodeType;
+  final bool showText;
+  final Color color;
+
+  const _LiveBarcodePainter({
+    required this.data,
+    required this.isQr,
+    required this.barcodeType,
+    required this.showText,
+    required this.color,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 2 || size.height <= 2 || data.trim().isEmpty) return;
+    try {
+      final bgPaint = Paint()..color = Colors.white;
+      canvas.drawRect(Offset.zero & size, bgPaint);
+
+      final textH =
+          (!isQr && showText && barcodeType != StudioBarcodeType.dataMatrix)
+              ? math.min(14.0, size.height * 0.25)
+              : 0.0;
+      final codeH = math.max(4.0, size.height - textH);
+
+      final bc = isQr
+          ? Barcode.qrCode()
+          : CustomPdfService.barcodeFor(barcodeType);
+      final recipe = bc.make(
+        data,
+        width: size.width,
+        height: codeH,
+      );
+      final barPaint = Paint()..color = color;
+      for (final op in recipe) {
+        if (op is BarcodeBar && op.black) {
+          canvas.drawRect(
+            Rect.fromLTWH(op.left, op.top, op.width, op.height),
+            barPaint,
+          );
+        }
+      }
+
+      if (textH > 0) {
+        final tp = TextPainter(
+          text: TextSpan(
+            text: data,
+            style: TextStyle(color: color, fontSize: math.max(6, textH * 0.78)),
+          ),
+          textDirection: TextDirection.ltr,
+          maxLines: 1,
+        )..layout(maxWidth: size.width);
+        tp.paint(
+          canvas,
+          Offset((size.width - tp.width) / 2, size.height - textH),
+        );
+      }
+    } catch (_) {
+      final errPaint = Paint()
+        ..color = Colors.red
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5;
+      canvas.drawRect(Offset.zero & size, errPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _LiveBarcodePainter oldDelegate) =>
+      oldDelegate.data != data ||
+      oldDelegate.isQr != isQr ||
+      oldDelegate.barcodeType != barcodeType ||
+      oldDelegate.showText != showText ||
+      oldDelegate.color != color;
+}
+
+class _DashedShapePainter extends CustomPainter {
+  final bool isLine;
+  final bool isEllipse;
+  final Color strokeColor;
+  final Color fillColor;
+  final double strokeWidth;
+  final bool dashed;
+  final double radius;
+
+  const _DashedShapePainter({
+    required this.isLine,
+    required this.isEllipse,
+    required this.strokeColor,
+    required this.fillColor,
+    required this.strokeWidth,
+    required this.dashed,
+    required this.radius,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (isLine) {
+      final paint = Paint()
+        ..color = strokeColor
+        ..strokeWidth = strokeWidth;
+      final y = size.height / 2;
+      if (!dashed) {
+        canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
+        return;
+      }
+      const dash = 6.0;
+      const gap = 4.0;
+      var x = 0.0;
+      while (x < size.width) {
+        canvas.drawLine(
+          Offset(x, y),
+          Offset(math.min(x + dash, size.width), y),
+          paint,
+        );
+        x += dash + gap;
+      }
+      return;
+    }
+
+    final rect = Offset.zero & size;
+    if (fillColor.a > 0) {
+      final fillPaint = Paint()
+        ..color = fillColor
+        ..style = PaintingStyle.fill;
+      if (isEllipse) {
+        canvas.drawOval(rect, fillPaint);
+      } else if (radius > 0) {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(rect, Radius.circular(radius)),
+          fillPaint,
+        );
+      } else {
+        canvas.drawRect(rect, fillPaint);
+      }
+    }
+
+    if (strokeWidth > 0) {
+      final strokePaint = Paint()
+        ..color = strokeColor
+        ..strokeWidth = strokeWidth
+        ..style = PaintingStyle.stroke;
+      final path = Path();
+      if (isEllipse) {
+        path.addOval(rect);
+      } else if (radius > 0) {
+        path.addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
+      } else {
+        path.addRect(rect);
+      }
+      if (!dashed) {
+        canvas.drawPath(path, strokePaint);
+      } else {
+        for (final metric in path.computeMetrics()) {
+          var dist = 0.0;
+          while (dist < metric.length) {
+            final end = math.min(dist + 6.0, metric.length);
+            canvas.drawPath(metric.extractPath(dist, end), strokePaint);
+            dist += 10.0;
+          }
+        }
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedShapePainter oldDelegate) => true;
+}
+
+class _PickerSelection {
+  final StudioElementType? type;
+  final String? blockId;
+
+  const _PickerSelection.type(this.type) : blockId = null;
+  const _PickerSelection.block(this.blockId) : type = null;
 }
 
 class _ElementPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Add element',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              'Add Element',
+              style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
             ),
-            const SizedBox(height: 12),
-            Flexible(
-              child: GridView.builder(
-                shrinkWrap: true,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 3,
-                  childAspectRatio: 1.25,
-                  crossAxisSpacing: 8,
-                  mainAxisSpacing: 8,
-                ),
-                itemCount: StudioElementType.values.length,
-                itemBuilder: (_, i) {
-                  final type = StudioElementType.values[i];
-                  return Card(
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () => Navigator.pop(context, type),
-                      child: Padding(
-                        padding: const EdgeInsets.all(8),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              _iconFor(type),
-                              color: Theme.of(context).colorScheme.primary,
-                            ),
-                            const SizedBox(height: 5),
-                            Text(
-                              type.label,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(fontSize: 11),
-                            ),
-                          ],
-                        ),
+            const SizedBox(height: 10),
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3,
+                childAspectRatio: 1.25,
+                crossAxisSpacing: 8,
+                mainAxisSpacing: 8,
+              ),
+              itemCount: StudioElementType.values.length,
+              itemBuilder: (_, i) {
+                final type = StudioElementType.values[i];
+                return Card(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => Navigator.pop(
+                      context,
+                      _PickerSelection.type(type),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            _iconFor(type),
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            type.label,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                        ],
                       ),
                     ),
-                  );
-                },
-              ),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 14),
+            const Text(
+              'Ready-Made Layout Blocks',
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ActionChip(
+                  avatar: const Icon(Icons.view_headline, size: 18),
+                  label: const Text('Institute Header + Divider'),
+                  onPressed: () => Navigator.pop(
+                    context,
+                    const _PickerSelection.block('header_block'),
+                  ),
+                ),
+                ActionChip(
+                  avatar: const Icon(Icons.draw_outlined, size: 18),
+                  label: const Text('Signature + Line + Label'),
+                  onPressed: () => Navigator.pop(
+                    context,
+                    const _PickerSelection.block('signature_block'),
+                  ),
+                ),
+                ActionChip(
+                  avatar: const Icon(Icons.portrait_outlined, size: 18),
+                  label: const Text('Framed Photo Box'),
+                  onPressed: () => Navigator.pop(
+                    context,
+                    const _PickerSelection.block('photo_frame'),
+                  ),
+                ),
+                ActionChip(
+                  avatar: const Icon(Icons.border_outer, size: 18),
+                  label: const Text('Add Page Border'),
+                  onPressed: () => Navigator.pop(
+                    context,
+                    const _PickerSelection.block('page_frame'),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -1614,12 +2970,19 @@ IconData _iconFor(StudioElementType type) => switch (type) {
 
 class _GridPainter extends CustomPainter {
   final double step;
-  const _GridPainter({required this.step});
+  final bool highlightCenterH;
+  final bool highlightCenterV;
+
+  const _GridPainter({
+    required this.step,
+    this.highlightCenterH = false,
+    this.highlightCenterV = false,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = Colors.blueGrey.withOpacity(0.20)
+      ..color = Colors.blueGrey.withValues(alpha: 0.20)
       ..strokeWidth = 0.5;
     final xStep = math.max(8.0, size.width * step);
     final yStep = math.max(8.0, size.height * step);
@@ -1629,22 +2992,31 @@ class _GridPainter extends CustomPainter {
     for (double y = yStep; y < size.height; y += yStep) {
       canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
     }
-    final guide = Paint()
-      ..color = Colors.cyan.withOpacity(0.32)
-      ..strokeWidth = 0.8;
+    final guideH = Paint()
+      ..color = highlightCenterH
+          ? Colors.pinkAccent
+          : Colors.cyan.withValues(alpha: 0.32)
+      ..strokeWidth = highlightCenterH ? 1.5 : 0.8;
+    final guideV = Paint()
+      ..color = highlightCenterV
+          ? Colors.pinkAccent
+          : Colors.cyan.withValues(alpha: 0.32)
+      ..strokeWidth = highlightCenterV ? 1.5 : 0.8;
     canvas.drawLine(
       Offset(size.width / 2, 0),
       Offset(size.width / 2, size.height),
-      guide,
+      guideH,
     );
     canvas.drawLine(
       Offset(0, size.height / 2),
       Offset(size.width, size.height / 2),
-      guide,
+      guideV,
     );
   }
 
   @override
   bool shouldRepaint(covariant _GridPainter oldDelegate) =>
-      oldDelegate.step != step;
+      oldDelegate.step != step ||
+      oldDelegate.highlightCenterH != highlightCenterH ||
+      oldDelegate.highlightCenterV != highlightCenterV;
 }

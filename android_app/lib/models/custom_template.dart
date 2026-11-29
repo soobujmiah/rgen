@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:intl/intl.dart';
+
 /// Element types supported by the RGEN Pro template canvas.
 enum StudioElementType {
   text,
@@ -20,6 +22,16 @@ enum StudioElementType {
 enum StudioBackgroundType { pdf, image, blank }
 
 enum StudioTextAlignment { left, center, right, justify }
+
+enum StudioVerticalAlignment { top, middle, bottom }
+
+enum StudioTextTransform { none, uppercase, lowercase, titleCase }
+
+enum StudioImageFit { contain, cover, fill }
+
+enum StudioBarcodeType { code128, code39, ean13, dataMatrix }
+
+enum StudioCheckboxStyle { tick, cross, solid }
 
 extension StudioElementTypeUi on StudioElementType {
   String get label => switch (this) {
@@ -89,12 +101,27 @@ class StudioElement {
   bool underline;
   bool autoFit;
   StudioTextAlignment alignment;
+  StudioVerticalAlignment verticalAlignment;
+  StudioTextTransform textTransform;
+  double lineHeight;
+  double letterSpacing;
 
   int borderColorArgb;
   int fillColorArgb;
   double borderWidth;
+  double borderRadius;
+  double padding;
+  bool dashed;
 
   String assetPath;
+  StudioImageFit imageFit;
+  bool circularClip;
+
+  String dateFormat;
+  StudioBarcodeType barcodeType;
+  bool showBarcodeText;
+  StudioCheckboxStyle checkboxStyle;
+
   String serialPrefix;
   String serialSuffix;
   int serialDigits;
@@ -127,10 +154,23 @@ class StudioElement {
     this.underline = false,
     this.autoFit = true,
     this.alignment = StudioTextAlignment.left,
+    this.verticalAlignment = StudioVerticalAlignment.middle,
+    this.textTransform = StudioTextTransform.none,
+    this.lineHeight = 1.2,
+    this.letterSpacing = 0.0,
     this.borderColorArgb = 0xFF000000,
     this.fillColorArgb = 0x00FFFFFF,
     this.borderWidth = 1,
+    this.borderRadius = 0,
+    this.padding = 0,
+    this.dashed = false,
     this.assetPath = '',
+    this.imageFit = StudioImageFit.contain,
+    this.circularClip = false,
+    this.dateFormat = 'dd/MM/yyyy',
+    this.barcodeType = StudioBarcodeType.code128,
+    this.showBarcodeText = false,
+    this.checkboxStyle = StudioCheckboxStyle.tick,
     this.serialPrefix = 'SL- ',
     this.serialSuffix = '',
     this.serialDigits = 4,
@@ -183,12 +223,13 @@ class StudioElement {
       },
       height: switch (type) {
         StudioElementType.multilineText => 0.15,
-        StudioElementType.line => 0.01,
+        StudioElementType.line => 0.015,
         StudioElementType.rectangle => 0.16,
         StudioElementType.ellipse => 0.16,
         StudioElementType.barcode => 0.10,
         _ => isImage ? 0.16 : 0.065,
       },
+      borderWidth: type.isTextLike || type.isImageLike ? 0.0 : 1.5,
       alignment: type == StudioElementType.serial
           ? StudioTextAlignment.left
           : StudioTextAlignment.center,
@@ -198,28 +239,47 @@ class StudioElement {
   StudioElement copy() => StudioElement.fromJson(toJson());
 
   String resolveValue(Map<String, String> data, {int batchIndex = 0}) {
-    String value = (data[keyName] ?? '').trim();
+    var value = (data[keyName] ?? '').trim();
     if (type == StudioElementType.serial) {
       if (value.isEmpty) {
         value = (serialStart + batchIndex * serialIncrement).toString();
       }
       final numeric = int.tryParse(value);
-      if (numeric != null)
+      if (numeric != null) {
         value = numeric.toString().padLeft(serialDigits, '0');
-      return '$serialPrefix$value$serialSuffix';
+      }
+      final formatted = '$serialPrefix$value$serialSuffix';
+      return _applyTransform(formatted);
     }
-    if (type == StudioElementType.date && value.isEmpty) {
-      final now = DateTime.now();
-      value =
-          '${now.day.toString().padLeft(2, '0')}/'
-          '${now.month.toString().padLeft(2, '0')}/${now.year}';
+    if (type == StudioElementType.date && value.isEmpty && defaultValue.isEmpty) {
+      try {
+        value = DateFormat(dateFormat.isEmpty ? 'dd/MM/yyyy' : dateFormat)
+            .format(DateTime.now());
+      } catch (_) {
+        final now = DateTime.now();
+        value =
+            '${now.day.toString().padLeft(2, '0')}/'
+            '${now.month.toString().padLeft(2, '0')}/${now.year}';
+      }
     }
     value = value.isEmpty ? defaultValue : value;
     if (pattern.isNotEmpty) {
       final scope = <String, String>{...data, keyName: value};
-      return interpolate(pattern, scope);
+      value = interpolate(pattern, scope);
     }
-    return value;
+    return type.isTextLike ? _applyTransform(value) : value;
+  }
+
+  String _applyTransform(String input) {
+    return switch (textTransform) {
+      StudioTextTransform.none => input,
+      StudioTextTransform.uppercase => input.toUpperCase(),
+      StudioTextTransform.lowercase => input.toLowerCase(),
+      StudioTextTransform.titleCase => input.replaceAllMapped(
+          RegExp(r'\b([a-zA-Z])([a-zA-Z]*)'),
+          (m) => '${m.group(1)!.toUpperCase()}${m.group(2)!.toLowerCase()}',
+        ),
+    };
   }
 
   String get sampleValue => resolveValue(const {}, batchIndex: 0);
@@ -238,6 +298,11 @@ class StudioElement {
     opacity = opacity.clamp(0.0, 1.0).toDouble();
     fontSize = fontSize.clamp(4.0, 200.0).toDouble();
     minFontSize = minFontSize.clamp(4.0, fontSize).toDouble();
+    lineHeight = lineHeight.clamp(0.8, 3.0).toDouble();
+    letterSpacing = letterSpacing.clamp(-2.0, 15.0).toDouble();
+    borderWidth = borderWidth.clamp(0.0, 20.0).toDouble();
+    borderRadius = borderRadius.clamp(0.0, 100.0).toDouble();
+    padding = padding.clamp(0.0, 40.0).toDouble();
     serialDigits = serialDigits.clamp(1, 12).toInt();
   }
 
@@ -267,10 +332,23 @@ class StudioElement {
     'underline': underline,
     'autoFit': autoFit,
     'alignment': alignment.name,
+    'verticalAlignment': verticalAlignment.name,
+    'textTransform': textTransform.name,
+    'lineHeight': lineHeight,
+    'letterSpacing': letterSpacing,
     'borderColorArgb': borderColorArgb,
     'fillColorArgb': fillColorArgb,
     'borderWidth': borderWidth,
+    'borderRadius': borderRadius,
+    'padding': padding,
+    'dashed': dashed,
     'assetPath': assetPath,
+    'imageFit': imageFit.name,
+    'circularClip': circularClip,
+    'dateFormat': dateFormat,
+    'barcodeType': barcodeType.name,
+    'showBarcodeText': showBarcodeText,
+    'checkboxStyle': checkboxStyle.name,
     'serialPrefix': serialPrefix,
     'serialSuffix': serialSuffix,
     'serialDigits': serialDigits,
@@ -293,13 +371,17 @@ class StudioElement {
     bool b(String key, bool fallback) => json[key] as bool? ?? fallback;
     String s(String key, String fallback) => json[key]?.toString() ?? fallback;
 
+    final type = enumValue(
+      StudioElementType.values,
+      json['type'],
+      StudioElementType.text,
+    );
+    final defaultBorderW =
+        (type.isTextLike || type.isImageLike) ? 0.0 : 1.0;
+
     final element = StudioElement(
       id: s('id', DateTime.now().microsecondsSinceEpoch.toString()),
-      type: enumValue(
-        StudioElementType.values,
-        json['type'],
-        StudioElementType.text,
-      ),
+      type: type,
       keyName: s('keyName', 'field'),
       label: s('label', 'Field'),
       defaultValue: s('defaultValue', ''),
@@ -327,10 +409,43 @@ class StudioElement {
         json['alignment'],
         StudioTextAlignment.left,
       ),
+      verticalAlignment: enumValue(
+        StudioVerticalAlignment.values,
+        json['verticalAlignment'],
+        StudioVerticalAlignment.middle,
+      ),
+      textTransform: enumValue(
+        StudioTextTransform.values,
+        json['textTransform'],
+        StudioTextTransform.none,
+      ),
+      lineHeight: d('lineHeight', 1.2),
+      letterSpacing: d('letterSpacing', 0.0),
       borderColorArgb: i('borderColorArgb', 0xFF000000),
       fillColorArgb: i('fillColorArgb', 0x00FFFFFF),
-      borderWidth: d('borderWidth', 1),
+      borderWidth: d('borderWidth', defaultBorderW),
+      borderRadius: d('borderRadius', 0.0),
+      padding: d('padding', 0.0),
+      dashed: b('dashed', false),
       assetPath: s('assetPath', ''),
+      imageFit: enumValue(
+        StudioImageFit.values,
+        json['imageFit'],
+        StudioImageFit.contain,
+      ),
+      circularClip: b('circularClip', false),
+      dateFormat: s('dateFormat', 'dd/MM/yyyy'),
+      barcodeType: enumValue(
+        StudioBarcodeType.values,
+        json['barcodeType'],
+        StudioBarcodeType.code128,
+      ),
+      showBarcodeText: b('showBarcodeText', false),
+      checkboxStyle: enumValue(
+        StudioCheckboxStyle.values,
+        json['checkboxStyle'],
+        StudioCheckboxStyle.tick,
+      ),
       serialPrefix: s('serialPrefix', 'SL- '),
       serialSuffix: s('serialSuffix', ''),
       serialDigits: i('serialDigits', 4),
@@ -354,6 +469,11 @@ class StudioPage {
   bool hideBackground;
   bool hideOriginalText;
   double backgroundOpacity;
+  int backgroundColorArgb;
+  bool showPageBorder;
+  int pageBorderColorArgb;
+  double pageBorderWidth;
+  double pageBorderMargin;
 
   StudioPage({
     required this.id,
@@ -367,6 +487,11 @@ class StudioPage {
     this.hideBackground = false,
     this.hideOriginalText = false,
     this.backgroundOpacity = 1.0,
+    this.backgroundColorArgb = 0xFFFFFFFF,
+    this.showPageBorder = false,
+    this.pageBorderColorArgb = 0xFF1E3A8A,
+    this.pageBorderWidth = 2.0,
+    this.pageBorderMargin = 18.0,
   }) : elements = elements ?? [];
 
   StudioPage copy() => StudioPage.fromJson(toJson());
@@ -383,6 +508,11 @@ class StudioPage {
     'hideBackground': hideBackground,
     'hideOriginalText': hideOriginalText,
     'backgroundOpacity': backgroundOpacity,
+    'backgroundColorArgb': backgroundColorArgb,
+    'showPageBorder': showPageBorder,
+    'pageBorderColorArgb': pageBorderColorArgb,
+    'pageBorderWidth': pageBorderWidth,
+    'pageBorderMargin': pageBorderMargin,
   };
 
   factory StudioPage.fromJson(Map<String, dynamic> json) {
@@ -408,12 +538,19 @@ class StudioPage {
       hideBackground: json['hideBackground'] as bool? ?? false,
       hideOriginalText: json['hideOriginalText'] as bool? ?? false,
       backgroundOpacity: (json['backgroundOpacity'] as num?)?.toDouble() ?? 1.0,
+      backgroundColorArgb:
+          (json['backgroundColorArgb'] as num?)?.toInt() ?? 0xFFFFFFFF,
+      showPageBorder: json['showPageBorder'] as bool? ?? false,
+      pageBorderColorArgb:
+          (json['pageBorderColorArgb'] as num?)?.toInt() ?? 0xFF1E3A8A,
+      pageBorderWidth: (json['pageBorderWidth'] as num?)?.toDouble() ?? 2.0,
+      pageBorderMargin: (json['pageBorderMargin'] as num?)?.toDouble() ?? 18.0,
     );
   }
 }
 
 class CustomTemplate {
-  static const int schemaVersion = 2;
+  static const int schemaVersion = 3;
 
   String id;
   String name;

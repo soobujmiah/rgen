@@ -50,6 +50,8 @@ flutter:
     - assets/images/border.png
     - assets/images/sig_rmo.png
     - assets/images/sig_uhfpo.png
+    - assets/images/sig_routine_admin.png
+    - assets/images/sig_routine_coordinator.png
     - assets/images/testimonial_border.png
     - assets/images/rcpi_seal.png
     - assets/certificate_scan/

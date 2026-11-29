@@ -161,6 +161,58 @@ class TestimonialModel {
     'sl_no',
   ];
 
+  static const Map<String, String> csvColumnHints = {
+    'name': 'Student full name (Required)',
+    'sd_of': 'Guardian / Father name after "S/D of" (Required)',
+    'vill': 'Village name (Required)',
+    'po': 'Post Office & postcode (e.g. Bagerhat Sadar-9300)',
+    'ps': 'Police Station / Upazila (Required)',
+    'dist': 'District name (Required)',
+    'held_on': 'Exam month-year (e.g. OCTOBER-2025)',
+    'issue_date': 'Issue date (DD/MM/YYYY)',
+    'registration_no': 'BNMC Registration number (Required)',
+    'roll': 'Board roll number (Required)',
+    'session': 'Academic session (e.g. 2023-2024)',
+    'ref_no': 'Reference number (Ref#)',
+    'course_duration': 'Duration phrase (e.g. Two (02) years)',
+    'sl_no': 'Serial number (e.g. 14 -> SL- 0014; blank = auto in bulk)',
+  };
+
+  static const List<List<String>> sampleCsvRows = [
+    [
+      'Aeysha Akter',
+      'A Salam Mollah',
+      'Horinkhana',
+      'Bagerhat Sadar-9300',
+      'Bagerhat Sadar',
+      'Bagerhat',
+      defaultHeldOn,
+      '02/04/2026',
+      '13192',
+      '25901765',
+      defaultSession,
+      defaultRefNo,
+      defaultCourseDuration,
+      '1',
+    ],
+    [
+      'Saiod Owaliullah',
+      'Mostafa',
+      'Hafiz Mida Kanfi',
+      'Balarhat',
+      'Bhedarganj',
+      'Shariatpur',
+      defaultHeldOn,
+      '02/04/2026',
+      '13198',
+      '25901772',
+      defaultSession,
+      defaultRefNo,
+      defaultCourseDuration,
+      '2',
+    ],
+  ];
+
   /// Filesystem-safe output filename, e.g. `Aeysha_Akter_Testimonial.pdf`.
   String get suggestedFilename {
     final cleaned = name
