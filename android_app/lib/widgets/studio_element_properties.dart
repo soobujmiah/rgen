@@ -771,6 +771,43 @@ class _StudioElementPropertiesSheetState
                     ),
                   ],
                 ],
+                if (e.type.isTextLike &&
+                    e.type != StudioElementType.serial) ...[
+                  const SizedBox(height: 10),
+                  const Text(
+                    'Document fields',
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      for (final token in const [
+                        '{page}',
+                        '{pages}',
+                        '{today}',
+                        '{today:dd MMM yyyy}',
+                        '{today:dd/MM/yyyy}',
+                      ])
+                        ActionChip(
+                          label: Text(token, style: const TextStyle(fontSize: 10)),
+                          onPressed: () {
+                            final next = valueController.text + token;
+                            valueController.text = next;
+                            _applyText();
+                            widget.onLiveUpdate?.call(e);
+                          },
+                        ),
+                    ],
+                  ),
+                  const Text(
+                    '{page} = this page, {pages} = total pages, {today:…} = '
+                    'today’s date in any pattern. Combine with a pattern such '
+                    'as "Page {page} of {pages}".',
+                    style: TextStyle(fontSize: 10, color: Colors.black54),
+                  ),
+                ],
                 if (e.type == StudioElementType.serial) ...[
                   const SizedBox(height: 12),
                   const Text(

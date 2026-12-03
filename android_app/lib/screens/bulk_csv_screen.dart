@@ -8,6 +8,7 @@ import 'package:syncfusion_flutter_pdf/pdf.dart';
 import '../models/certificate_model.dart';
 import '../services/certificate_pdf.dart';
 import '../services/image_export_service.dart';
+import '../services/pdf_merge_util.dart';
 import '../services/spreadsheet_template_service.dart';
 import '../services/storage_service.dart';
 import '../services/studio_data_service.dart';
@@ -117,11 +118,7 @@ class _BulkCsvScreenState extends State<BulkCsvScreen> {
             final bytes = await CertificatePdfService.generatePdf(student);
             final tempDoc = PdfDocument(inputBytes: bytes);
             for (int p = 0; p < tempDoc.pages.count; p++) {
-              final srcPage = tempDoc.pages[p];
-              mergedDoc.pageSettings.size = srcPage.size;
-              final page = mergedDoc.pages.add();
-              final template = srcPage.createTemplate();
-              page.graphics.drawPdfTemplate(template, Offset.zero, srcPage.size);
+              PdfMergeUtil.addPageFrom(mergedDoc, tempDoc.pages[p]);
             }
             tempDoc.dispose();
             success++;

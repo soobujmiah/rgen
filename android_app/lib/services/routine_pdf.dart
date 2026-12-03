@@ -7,6 +7,7 @@ import 'package:syncfusion_flutter_pdf/pdf.dart';
 
 import '../models/routine_model.dart';
 import 'bengali_pdf_text.dart';
+import 'date_fields.dart';
 
 class RoutinePdfService {
   static final Map<String, Uint8List> _assetCache = {};
@@ -36,7 +37,7 @@ class RoutinePdfService {
     final fontBytes = await _loadAsset('assets/fonts/NotoSerif-Regular.ttf');
     final font = PdfTrueTypeFont(fontBytes, 15.98);
 
-    final cleanDate = publishingDate.trim();
+    final cleanDate = DateFields.slashDate(publishingDate);
     final dateText = cleanDate.isNotEmpty
         ? 'Publishing Date: $cleanDate'
         : 'Publishing Date: ------------------';
@@ -75,7 +76,7 @@ class RoutinePdfService {
           await _loadAsset('assets/fonts/NotoSerif-Regular.ttf');
       final dateFont = PdfTrueTypeFont(serifRegBytes, 15.98);
 
-      final cleanDate = routine.publishingDate.trim();
+      final cleanDate = DateFields.slashDate(routine.publishingDate);
       final dateText = cleanDate.isNotEmpty
           ? 'Publishing Date: $cleanDate'
           : 'Publishing Date: ------------------';
@@ -94,7 +95,7 @@ class RoutinePdfService {
       ];
       final classDateFont = PdfTrueTypeFont(serifRegBytes, 10.0);
       for (var i = 0; i < routine.rows.length && i < dayDateRects.length; i++) {
-        final d = routine.rows[i].classDate.trim();
+        final d = DateFields.normalizeEmbedded(routine.rows[i].classDate);
         if (d.isEmpty) continue;
         page.graphics.drawString(
           d,
@@ -126,7 +127,7 @@ class RoutinePdfService {
       PdfFont serifBold(double s) => PdfTrueTypeFont(serifBoldBytes, s);
       PdfFont sansBold(double s) => PdfTrueTypeFont(sansBoldBytes, s);
 
-      final cleanDate = routine.publishingDate.trim();
+      final cleanDate = DateFields.slashDate(routine.publishingDate);
       final dateText = cleanDate.isNotEmpty
           ? 'Publishing Date: $cleanDate'
           : 'Publishing Date: ------------------';
@@ -388,7 +389,7 @@ class RoutinePdfService {
       y += 24.0;
     }
 
-    final cleanDate = routine.publishingDate.trim();
+    final cleanDate = DateFields.slashDate(routine.publishingDate);
     final dateLabel = routine.publishingDateLabel.trim().isEmpty
         ? 'Publishing Date:'
         : routine.publishingDateLabel.trim();
@@ -490,7 +491,7 @@ class RoutinePdfService {
       );
       await _drawSmartText(
         graphics,
-        row.classDate,
+        DateFields.normalizeEmbedded(row.classDate),
         rect: Rect.fromLTWH(x + 4, midY + 1, dayColW - 8, 20),
         fontSize: 10.0,
         bold: false,

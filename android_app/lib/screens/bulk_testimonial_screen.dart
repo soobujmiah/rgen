@@ -7,6 +7,7 @@ import 'package:syncfusion_flutter_pdf/pdf.dart';
 
 import '../models/testimonial_model.dart';
 import '../services/image_export_service.dart';
+import '../services/pdf_merge_util.dart';
 import '../services/spreadsheet_template_service.dart';
 import '../services/storage_service.dart';
 import '../services/studio_data_service.dart';
@@ -105,12 +106,7 @@ class _BulkTestimonialScreenState extends State<BulkTestimonialScreen> {
             final bytes = await TestimonialPdfService.generatePdf(student);
             final tempDoc = PdfDocument(inputBytes: bytes);
             for (int p = 0; p < tempDoc.pages.count; p++) {
-              final srcPage = tempDoc.pages[p];
-              mergedDoc.pageSettings.size = const Size(842, 595);
-              mergedDoc.pageSettings.orientation = PdfPageOrientation.landscape;
-              final page = mergedDoc.pages.add();
-              final template = srcPage.createTemplate();
-              page.graphics.drawPdfTemplate(template, Offset.zero, const Size(842, 595));
+              PdfMergeUtil.addPageFrom(mergedDoc, tempDoc.pages[p]);
             }
             tempDoc.dispose();
             success++;

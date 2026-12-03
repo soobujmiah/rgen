@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/services.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 import '../models/certificate_model.dart';
+import 'date_fields.dart';
 import 'text_metrics.dart';
 
 class _WordSpan {
@@ -66,7 +67,7 @@ class CertificatePdfService {
     }
 
     // 4. Draw Date (Top Right)
-    final String dateVal = data.date.trim();
+    final String dateVal = DateFields.certificateDate(data.date);
     final String dateText = dateVal.isNotEmpty ? 'Date: $dateVal' : 'Date:--------------------';
     final PdfStringFormat rightAlign = PdfStringFormat(alignment: PdfTextAlignment.right);
     page.graphics.drawString(
@@ -91,14 +92,14 @@ class CertificatePdfService {
     );
 
     page.graphics.drawString(
-      data.fromDate.trim().isNotEmpty ? data.fromDate.trim() : '03-11-2025',
+      _orDefault(DateFields.certificateDate(data.fromDate), '03-11-2025'),
       fontSansRegular,
       brush: PdfBrushes.black,
       bounds: const Rect.fromLTWH(220.4, 309.59, 90.0, 30.0),
     );
 
     page.graphics.drawString(
-      data.toDate.trim().isNotEmpty ? data.toDate.trim() : '02-02-2026',
+      _orDefault(DateFields.certificateDate(data.toDate), '02-02-2026'),
       fontSansRegular,
       brush: PdfBrushes.black,
       bounds: const Rect.fromLTWH(317.3, 309.59, 90.0, 30.0),
@@ -186,7 +187,7 @@ class CertificatePdfService {
     }
 
     // Issue date, centred on the dotted rule after the printed "Date :" label (optional).
-    final String dateVal = data.date.trim();
+    final String dateVal = DateFields.certificateDate(data.date);
     if (data.includeDate && dateVal.isNotEmpty) {
       final PdfFont font =
           _fittedFont(sansBoldBytes, dateVal, ScanLayout.dateWidth, ScanLayout.labelSize, 8);
@@ -232,8 +233,8 @@ class CertificatePdfService {
         alignment: PdfTextAlignment.center, lineAlignment: PdfVerticalAlignment.middle);
     final List<String> cells = [
       data.placement.trim().isNotEmpty ? data.placement.trim() : 'Emergency, Indoor & Outdoor',
-      data.fromDate.trim().isNotEmpty ? data.fromDate.trim() : '03-11-2025',
-      data.toDate.trim().isNotEmpty ? data.toDate.trim() : '02-02-2026',
+      _orDefault(DateFields.certificateDate(data.fromDate), '03-11-2025'),
+      _orDefault(DateFields.certificateDate(data.toDate), '02-02-2026'),
       data.totalMonths.trim().isNotEmpty ? data.totalMonths.trim() : '03 (Three)',
     ];
     for (int i = 0; i < cells.length; i++) {
@@ -532,3 +533,7 @@ class ScanLayout {
     return null;
   }
 }
+
+/// Zero-padded date, or the template's printed default when the field is blank.
+String _orDefault(String value, String fallback) =>
+    value.trim().isNotEmpty ? value.trim() : fallback;

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 import '../models/testimonial_model.dart';
 import 'text_metrics.dart';
+import 'date_fields.dart';
 
 /// ===================================================================
 /// RGEN - Testimonial PDF engine (Flutter / Syncfusion)
@@ -268,7 +269,7 @@ class TestimonialPdfService {
 
     // ---------------- right-hand meta column (colon-aligned) ----------
     for (final row in <List<dynamic>>[
-      [yMetaIssue, 'Issue Date', data.issueDate.trim()],
+      [yMetaIssue, 'Issue Date', DateFields.slashDate(data.issueDate)],
       [yMetaReg, 'Registration No', data.registrationNo.trim()],
       [yMetaRoll, 'Roll', data.roll.trim()],
       [yMetaSession, 'Session', data.session.trim()],

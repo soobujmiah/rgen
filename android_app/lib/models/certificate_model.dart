@@ -1,3 +1,5 @@
+import '../services/date_fields.dart';
+
 /// Layouts the internship certificate can be generated on.
 class CertificateTemplates {
   /// Original vector template (seal and signature are part of the PDF).
@@ -184,10 +186,10 @@ class CertificateModel {
       heldDate: pick('held_date', defaultHeldDate),
       periodText: pick('period_text', defaultPeriodText),
       placement: pick('placement', defaultPlacement),
-      fromDate: pick('from_date', defaultFromDate),
-      toDate: pick('to_date', defaultToDate),
+      fromDate: DateFields.certificateDate(pick('from_date', defaultFromDate)),
+      toDate: DateFields.certificateDate(pick('to_date', defaultToDate)),
       totalMonths: pick('total_months', defaultTotalMonths),
-      date: pick('date'),
+      date: DateFields.certificateDate(pick('date')),
       rating: pick('rating'),
     );
   }
