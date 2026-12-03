@@ -65,7 +65,25 @@ class DateFields {
     );
   }
 
+  /// Excel serial day number (1900 date system) for a plausible document date.
+  ///
+  /// When a spreadsheet cell is left on the "General" format, Excel converts a
+  /// typed `02/05/2026` into the number `46144`. Reading that back as a string
+  /// would print a meaningless number on the certificate, so such values are
+  /// converted here as well.
+  static DateTime? _fromExcelSerial(String raw) {
+    if (!RegExp(r'^\d{5}(\.\d+)?$').hasMatch(raw)) return null;
+    final value = double.parse(raw);
+    if (value < 10000 || value > 80000) return null;
+    final epoch = DateTime.utc(1899, 12, 30);
+    final date = epoch.add(Duration(days: value.floor()));
+    return DateTime(date.year, date.month, date.day);
+  }
+
   static DateTime? _parse(String raw) {
+    final serial = _fromExcelSerial(raw);
+    if (serial != null) return serial;
+
     // ISO datetime / date: 2026-05-02 or 2026-05-02T10:30:00
     final iso = DateTime.tryParse(raw);
     if (iso != null && RegExp(r'^\d{4}-\d{1,2}-\d{1,2}').hasMatch(raw)) {

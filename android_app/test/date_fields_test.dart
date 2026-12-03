@@ -39,6 +39,17 @@ void main() {
       expect(DateFields.slashDate(' 02/05/2026 '), '02/05/2026');
     });
 
+    test('Excel serial numbers are converted back to dates', () {
+      // 46144 = 2026-05-02 in the 1900 date system. Excel produces this when a
+      // typed date lands in a General-formatted cell.
+      expect(DateFields.certificateDate('46144'), '02-05-2026');
+      expect(DateFields.slashDate('46144'), '02/05/2026');
+      expect(DateFields.certificateDate('46144.0'), '02-05-2026');
+      // Out-of-range numbers stay untouched.
+      expect(DateFields.certificateDate('123'), '123');
+      expect(DateFields.certificateDate('999999'), '999999');
+    });
+
     test('non-date text is preserved, never corrupted', () {
       expect(DateFields.certificateDate('OCTOBER-2025'), 'OCTOBER-2025');
       expect(DateFields.certificateDate('03 (Three) Months.'), '03 (Three) Months.');
