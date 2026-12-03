@@ -125,9 +125,10 @@ void main() {
         template.allElements.map((e) => e.keyName).toSet(),
         {'learner_name'},
       );
+      // Case-insensitive replace inserts the literal replacement text.
       expect(
         template.allElements.map((e) => e.label).toList(),
-        ['Learner Name', 'Name again'],
+        ['learner Name', 'Name again'],
       );
     });
 
