@@ -119,10 +119,15 @@ void main() {
         _text('b', key: 'student_name', label: 'Name again'),
       ]);
       final edits = StudioDocumentTools.replaceAll(template, 'student', 'learner');
-      expect(edits, 2);
+      // Two key renames (both elements share the column) + one label edit.
+      expect(edits, 3);
       expect(
         template.allElements.map((e) => e.keyName).toSet(),
         {'learner_name'},
+      );
+      expect(
+        template.allElements.map((e) => e.label).toList(),
+        ['Learner Name', 'Name again'],
       );
     });
 
