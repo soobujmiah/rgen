@@ -1,0 +1,7 @@
+event_id: commit-5a16189d098c-f4c742c5a7d4b568
+repository: soobujmiah/rgen
+commit: 5a16189d098c7cc51a276d7214f066f6d1ed1d9f
+kind: commit
+occurred_at: '2026-12-03T18:39:08Z'
+status: completed
+summary: 'ci: publish APK releases on apk-* tags'
