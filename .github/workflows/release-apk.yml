@@ -1,9 +1,16 @@
 name: Release Android APK
 
-# Manual-only: builds the release APK and publishes it as a downloadable GitHub
-# Release asset, so people who just want to install RGEN never have to dig
-# through Actions artefacts (those also expire after 90 days).
+# Builds the release APK and publishes it as a downloadable GitHub Release
+# asset, so people who just want to install RGEN never have to dig through
+# Actions artefacts (those also expire after 90 days).
+#
+# Trigger it by pushing an `apk-*` tag, or from Actions ➔ Release Android APK ➔
+# Run workflow.
 on:
+  # Push a tag such as `apk-2026.12.03` to publish a downloadable APK.
+  push:
+    tags:
+      - 'apk-*'
   workflow_dispatch:
     inputs:
       tag:
@@ -68,7 +75,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${{ inputs.tag }}"
-          if [ -z "$TAG" ]; then TAG="apk-${GITHUB_RUN_NUMBER}"; fi
+          if [ -z "$TAG" ]; then
+            if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+              TAG="${GITHUB_REF_NAME}"
+            else
+              TAG="apk-${GITHUB_RUN_NUMBER}"
+            fi
+          fi
           APK="android_app/build/app/outputs/flutter-apk/app-release.apk"
           ls -lh "$APK"
           gh release create "$TAG" "$APK" \
