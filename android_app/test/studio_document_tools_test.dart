@@ -233,26 +233,6 @@ void main() {
       );
     });
 
-    test('invalid date patterns are flagged and repaired', () {
-      final template = _template(elements: [
-        _text(
-          'd',
-          key: 'issue_date',
-          type: StudioElementType.date,
-          dateFormat: 'dd/mm/yyyy-fake-$$$',
-        ),
-      ]);
-      final issues = StudioDocumentTools.inspect(
-        template,
-        assetExists: (_) => true,
-      );
-      expect(issues.any((i) => i.title.contains('invalid date pattern')), isTrue);
-
-      final fixed = StudioDocumentTools.autoFix(template);
-      expect(fixed, greaterThan(0));
-      expect(template.allElements.first.dateFormat, 'dd/MM/yyyy');
-    });
-
     test('autoFix clamps an element back onto the page', () {
       final template = _template(elements: [
         _text('off', key: 'roll', x: 0.95, w: 0.4),

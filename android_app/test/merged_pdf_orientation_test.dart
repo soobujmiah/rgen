@@ -53,14 +53,15 @@ void main() {
       for (final name in const ['First Student', 'Second Student']) {
         final bytes = await CertificatePdfService.generatePdf(_certificate(name));
         final source = PdfDocument(inputBytes: bytes);
-        for (final page in source.pages) {
-          PdfMergeUtil.addPageFrom(merged, page);
+        for (var p = 0; p < source.pages.count; p++) {
+          PdfMergeUtil.addPageFrom(merged, source.pages[p]);
         }
         source.dispose();
       }
 
       expect(merged.pages.count, 2);
-      for (final page in merged.pages) {
+      for (var i = 0; i < merged.pages.count; i++) {
+        final page = merged.pages[i];
         expect(page.size.width, greaterThan(page.size.height),
             reason: 'merged certificate pages must stay landscape');
         // A4 landscape in PDF points, matching the source certificate.
@@ -69,8 +70,9 @@ void main() {
       }
 
       final reopened = PdfDocument(inputBytes: merged.saveSync());
-      for (final page in reopened.pages) {
-        expect(page.size.width, greaterThan(page.size.height));
+      for (var i = 0; i < reopened.pages.count; i++) {
+        expect(reopened.pages[i].size.width,
+            greaterThan(reopened.pages[i].size.height));
       }
       reopened.dispose();
       merged.dispose();
@@ -80,8 +82,8 @@ void main() {
       final merged = PdfDocument();
       final bytes = await TestimonialPdfService.generatePdf(_testimonial('Test Student'));
       final source = PdfDocument(inputBytes: bytes);
-      for (final page in source.pages) {
-        PdfMergeUtil.addPageFrom(merged, page);
+      for (var p = 0; p < source.pages.count; p++) {
+        PdfMergeUtil.addPageFrom(merged, source.pages[p]);
       }
       source.dispose();
 
