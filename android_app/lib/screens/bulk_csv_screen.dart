@@ -129,8 +129,11 @@ class _BulkCsvScreenState extends State<BulkCsvScreen> {
         final mergedBytes = Uint8List.fromList(mergedDoc.saveSync());
         mergedDoc.dispose();
         final filename = 'Certificates_Merged_${DateFormat('yyyyMMdd_HHmmss').format(DateTime.now())}.pdf';
-        await StorageService.savePdf(bytes: mergedBytes, filename: filename, subfolder: 'certificates');
-        setState(() => _statusMessage = 'Completed! $success/${selectedIndices.length} merged into $filename');
+        final mergedPath = await StorageService.savePdf(
+            bytes: mergedBytes, filename: filename, subfolder: 'certificates');
+        setState(() => _statusMessage = mergedPath == null
+            ? 'Merged $success/${selectedIndices.length} but the file could not be saved — check storage permission.'
+            : 'Completed! $success/${selectedIndices.length} merged into $filename\n$mergedPath');
         if (mounted) {
           Navigator.push(
             context,
@@ -145,7 +148,8 @@ class _BulkCsvScreenState extends State<BulkCsvScreen> {
           );
         }
       } else {
-        int successCount = 0, imageCount = 0;
+        int successCount = 0, imageCount = 0, saveFailures = 0;
+        String savedDir = '';
         for (int idx = 0; idx < selectedIndices.length; idx++) {
           final i = selectedIndices[idx];
           final student = _students[i];
@@ -159,7 +163,14 @@ class _BulkCsvScreenState extends State<BulkCsvScreen> {
             final cleanName = student.studentName.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
             final roll = student.rollNo.isNotEmpty ? '_${student.rollNo}' : '';
             final filename = '${(idx + 1).toString().padLeft(3, '0')}_${cleanName}${roll}_Certificate.pdf';
-            await StorageService.savePdf(bytes: bytes, filename: filename, subfolder: 'certificates');
+            final savedPdf = await StorageService.savePdf(
+                bytes: bytes, filename: filename, subfolder: 'certificates');
+            if (savedPdf == null) {
+              saveFailures++;
+              debugPrint('Could not save $filename');
+              continue;
+            }
+            savedDir = savedPdf;
             if (_alsoExportImages) {
               try {
                 final images = await ImageExportService.rasterise(pdfBytes: bytes, baseName: filename, format: _imageFormat);
@@ -177,7 +188,12 @@ class _BulkCsvScreenState extends State<BulkCsvScreen> {
           }
         }
         final imageNote = _alsoExportImages ? ' (+$imageCount ${_imageFormat.label})' : '';
-        setState(() => _statusMessage = 'Completed! $successCount/${selectedIndices.length} saved$imageNote to /sdcard/Documents/rgen/certificates/');
+        final where = savedDir.isEmpty
+            ? ''
+            : ' to ${savedDir.substring(0, savedDir.lastIndexOf('/') > 0 ? savedDir.lastIndexOf('/') : savedDir.length)}';
+        setState(() => _statusMessage = saveFailures == 0
+            ? 'Completed! $successCount/${selectedIndices.length} saved$imageNote$where'
+            : 'Saved $successCount/${selectedIndices.length}$imageNote — $saveFailures file(s) could not be written (storage permission).');
       }
     } finally {
       if (mounted) setState(() => _isProcessing = false);

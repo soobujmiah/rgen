@@ -608,21 +608,6 @@ class _CustomTemplateEditorScreenState
     setState(() {});
   }
 
-  void _duplicateSelected() {
-    final element = selected;
-    if (element == null) return;
-    _checkpoint();
-    final copy = element.copy();
-    copy.id = '${DateTime.now().microsecondsSinceEpoch}_copy';
-    copy.keyName = '${copy.keyName}_copy';
-    copy.label = '${copy.label} Copy';
-    copy.x = (copy.x + 0.025).clamp(0, 1 - copy.width).toDouble();
-    copy.y = (copy.y + 0.025).clamp(0, 1 - copy.height).toDouble();
-    page.elements.add(copy);
-    selectedId = copy.id;
-    setState(() {});
-  }
-
   void _copyElementToClipboard() {
     final e = selected;
     if (e == null) return;
