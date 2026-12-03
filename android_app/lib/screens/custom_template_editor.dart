@@ -853,6 +853,11 @@ class _CustomTemplateEditorScreenState
     setState(() {});
   }
 
+  void _nudgeLeftShortcut() => _nudgeSelected(-0.004, 0);
+  void _nudgeRightShortcut() => _nudgeSelected(0.004, 0);
+  void _nudgeUpShortcut() => _nudgeSelected(0, -0.004);
+  void _nudgeDownShortcut() => _nudgeSelected(0, 0.004);
+
   double _snap(double value) {
     if (!template.snapToGrid) return value;
     return (value / template.gridStep).round() * template.gridStep;
@@ -2078,7 +2083,38 @@ class _CustomTemplateEditorScreenState
           Navigator.pop(context, true);
         }
       },
-      child: Scaffold(
+      child: CallbackShortcuts(
+        // Hardware-keyboard shortcuts for the document editor. They only fire
+        // while the canvas has focus, so typing inside a text field is never
+        // intercepted.
+        bindings: <ShortcutActivator, VoidCallback>{
+          const SingleActivator(LogicalKeyboardKey.keyZ, control: true): _undo,
+          const SingleActivator(LogicalKeyboardKey.keyZ, meta: true): _undo,
+          const SingleActivator(LogicalKeyboardKey.keyZ,
+              control: true, shift: true): _redo,
+          const SingleActivator(LogicalKeyboardKey.keyZ,
+              meta: true, shift: true): _redo,
+          const SingleActivator(LogicalKeyboardKey.keyY, control: true): _redo,
+          const SingleActivator(LogicalKeyboardKey.keyS, control: true):
+              () => _save(),
+          const SingleActivator(LogicalKeyboardKey.keyA, control: true):
+              _selectAllOnPage,
+          const SingleActivator(LogicalKeyboardKey.keyD, control: true):
+              _duplicateSelection,
+          const SingleActivator(LogicalKeyboardKey.delete): _deleteSelected,
+          const SingleActivator(LogicalKeyboardKey.backspace): _deleteSelected,
+          const SingleActivator(LogicalKeyboardKey.escape): _clearSelection,
+          const SingleActivator(LogicalKeyboardKey.arrowLeft):
+              _nudgeLeftShortcut,
+          const SingleActivator(LogicalKeyboardKey.arrowRight):
+              _nudgeRightShortcut,
+          const SingleActivator(LogicalKeyboardKey.arrowUp): _nudgeUpShortcut,
+          const SingleActivator(LogicalKeyboardKey.arrowDown):
+              _nudgeDownShortcut,
+        },
+        child: Focus(
+          autofocus: true,
+          child: Scaffold(
         appBar: AppBar(
           title: GestureDetector(
             onTap: _editTemplateSettings,
@@ -2771,6 +2807,8 @@ class _CustomTemplateEditorScreenState
               ),
             ),
           ],
+        ),
+      ),
         ),
       ),
     );
