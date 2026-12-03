@@ -92,7 +92,7 @@ void main() {
       final decoded = Excel.decodeBytes(bytes);
       final sheet = decoded.tables.values.first;
       final dateCell = sheet.rows[1][1]!;
-      expect((dateCell.value as TextCellValue).value, '02/05/2026');
+      expect((dateCell.value as TextCellValue).value.toString(), '02/05/2026');
       // ...and the column carries the '@' (Text) number format, which is what
       // stops Excel from rewriting `02/05/2026` into `2/5/2026` while editing.
       expect(dateCell.cellStyle?.numberFormat.formatCode, '@');
