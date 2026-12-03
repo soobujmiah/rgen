@@ -35,12 +35,15 @@ class StudioDataService {
     final rows = const CsvToListConverter(
       shouldParseNumbers: false,
     ).convert(normalized, eol: '\n');
-    if (rows.isEmpty) return [];
-    final headers = rows.first.map((v) => normalizeHeader(v.toString())).toList();
-    return _maps(
-      headers,
-      rows.skip(1).map((row) => row.map((e) => e.toString()).toList()),
-    );
+    // Excel/Sheets exports often start with a blank line; the header is the
+    // first row that actually contains something.
+    final nonEmpty = rows
+        .map((row) => row.map((e) => e.toString()).toList())
+        .where((row) => row.any((cell) => cell.trim().isNotEmpty))
+        .toList();
+    if (nonEmpty.isEmpty) return [];
+    final headers = nonEmpty.first.map(normalizeHeader).toList();
+    return _maps(headers, nonEmpty.skip(1));
   }
 
   static Future<List<Map<String, String>>> _readCsv(String path) async {
@@ -53,13 +56,19 @@ class StudioDataService {
   ) async {
     final workbook = Excel.decodeBytes(bytes);
     if (workbook.tables.isEmpty) return [];
-    final sheet = workbook.tables.values.first;
-    if (sheet.rows.isEmpty) return [];
-    final rows = sheet.rows
-        .map((row) => row.map((cell) => _cellText(cell?.value)).toList())
-        .toList();
-    final headers = rows.first.map(normalizeHeader).toList();
-    return _maps(headers, rows.skip(1));
+    // Read the first sheet that actually holds data: a workbook frequently has
+    // an untouched "Sheet1" ahead of the sheet the user filled in, and picking
+    // blindly the first table just returned "no records found".
+    for (final sheet in workbook.tables.values) {
+      final rows = sheet.rows
+          .map((row) => row.map((cell) => _cellText(cell?.value)).toList())
+          .where((row) => row.any((cell) => cell.trim().isNotEmpty))
+          .toList();
+      if (rows.isEmpty) continue;
+      final headers = rows.first.map(normalizeHeader).toList();
+      return _maps(headers, rows.skip(1));
+    }
+    return [];
   }
 
   static String _cellText(CellValue? value) => switch (value) {

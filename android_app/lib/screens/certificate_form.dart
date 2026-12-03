@@ -7,7 +7,9 @@ import 'package:syncfusion_flutter_pdf/pdf.dart';
 
 import '../models/certificate_model.dart';
 import '../services/certificate_pdf.dart';
+import '../services/date_fields.dart';
 import '../services/image_export_service.dart';
+import '../services/pdf_merge_util.dart';
 import '../services/spreadsheet_template_service.dart';
 import '../services/storage_service.dart';
 import '../services/studio_data_service.dart';
@@ -113,10 +115,11 @@ class _CertificateFormScreenState extends State<CertificateFormScreen>
         heldDate: _heldDateController.text.trim(),
         periodText: _periodController.text.trim(),
         placement: _placementController.text.trim(),
-        fromDate: _fromDateController.text.trim(),
-        toDate: _toDateController.text.trim(),
+        // Typed input like `2/5/2026` is padded back to `02-05-2026`.
+        fromDate: DateFields.certificateDate(_fromDateController.text),
+        toDate: DateFields.certificateDate(_toDateController.text),
         totalMonths: _totalMonthsController.text.trim(),
-        date: _dateController.text.trim(),
+        date: DateFields.certificateDate(_dateController.text),
         rating: _rating == 'None' ? '' : _rating,
         template: _template,
         includeSeal: _includeSeal,
@@ -280,11 +283,7 @@ class _CertificateFormScreenState extends State<CertificateFormScreen>
             final bytes = await CertificatePdfService.generatePdf(student);
             final tempDoc = PdfDocument(inputBytes: bytes);
             for (int p = 0; p < tempDoc.pages.count; p++) {
-              final srcPage = tempDoc.pages[p];
-              mergedDoc.pageSettings.size = srcPage.size;
-              final page = mergedDoc.pages.add();
-              final template = srcPage.createTemplate();
-              page.graphics.drawPdfTemplate(template, Offset.zero, srcPage.size);
+              PdfMergeUtil.addPageFrom(mergedDoc, tempDoc.pages[p]);
             }
             tempDoc.dispose();
             success++;

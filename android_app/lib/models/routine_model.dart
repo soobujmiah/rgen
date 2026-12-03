@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:intl/intl.dart';
+import '../services/date_fields.dart';
 
 /// Column definition for the Class Routine schedule table.
 class RoutineColumn {
@@ -261,7 +262,7 @@ class RoutineModel {
     return RoutineModel(
       id: 'default_routine',
       presetName: 'Official Default',
-      publishingDate: date,
+      publishingDate: DateFields.slashDate(date),
       columns: cols,
       rows: [friday, saturday],
     );
@@ -445,7 +446,8 @@ class RoutineModel {
     for (var r = 0; r < importedRows.length; r++) {
       final map = importedRows[r];
       final dayName = (map['day_name'] ?? map['day'] ?? '').trim();
-      final classDate = (map['class_date'] ?? map['date'] ?? '').trim();
+      final classDate = DateFields.normalizeEmbedded(
+          (map['class_date'] ?? map['date'] ?? '').trim());
       if (dayName.isEmpty && classDate.isEmpty) continue;
 
       final cells = <RoutineCell>[];

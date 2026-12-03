@@ -8,6 +8,7 @@ import 'package:syncfusion_flutter_pdf/pdf.dart';
 
 import '../models/custom_template.dart';
 import 'bengali_pdf_text.dart';
+import 'pdf_merge_util.dart';
 
 /// Vector-first renderer for RGEN Pro custom templates.
 ///
@@ -48,12 +49,14 @@ class CustomPdfService {
         final data = records[r];
         final batchIndex = startBatchIndex + r;
 
-        for (final definition in template.pages) {
-          output.pageSettings.size = Size(
-            definition.widthPoints,
-            definition.heightPoints,
+        for (var pageIndex = 0; pageIndex < template.pages.length; pageIndex++) {
+          final definition = template.pages[pageIndex];
+          // Orientation first, then size — see [PdfMergeUtil]. Without this a
+          // landscape custom template was emitted as a portrait page.
+          final page = PdfMergeUtil.addSizedPage(
+            output,
+            Size(definition.widthPoints, definition.heightPoints),
           );
-          final page = output.pages.add();
           final pageRect = Rect.fromLTWH(
             0,
             0,
@@ -183,6 +186,8 @@ class CustomPdfService {
               template,
               data,
               batchIndex,
+              pageNumber: pageIndex + 1,
+              pageCount: template.pages.length,
             );
           }
         }
@@ -202,8 +207,10 @@ class CustomPdfService {
     StudioElement element,
     CustomTemplate template,
     Map<String, String> data,
-    int batchIndex,
-  ) async {
+    int batchIndex, {
+    int pageNumber = 1,
+    int pageCount = 1,
+  }) async {
     final rect = Rect.fromLTWH(
       element.x * page.widthPoints,
       element.y * page.heightPoints,
@@ -246,7 +253,12 @@ class CustomPdfService {
             innerRect,
             element,
             template,
-            element.resolveValue(data, batchIndex: batchIndex),
+            element.resolveValue(
+              data,
+              batchIndex: batchIndex,
+              pageNumber: pageNumber,
+              pageCount: pageCount,
+            ),
           );
           break;
         case StudioElementType.image:
@@ -264,13 +276,27 @@ class CustomPdfService {
           await _drawImage(graphics, inner, element, template, data);
           break;
         case StudioElementType.checkbox:
-          _drawCheckbox(graphics, drawRect, element, element.resolveValue(data));
+          _drawCheckbox(
+            graphics,
+            drawRect,
+            element,
+            element.resolveValue(
+              data,
+              pageNumber: pageNumber,
+              pageCount: pageCount,
+            ),
+          );
           break;
         case StudioElementType.qrCode:
           _drawCode(
             graphics,
             drawRect,
-            element.resolveValue(data, batchIndex: batchIndex),
+            element.resolveValue(
+              data,
+              batchIndex: batchIndex,
+              pageNumber: pageNumber,
+              pageCount: pageCount,
+            ),
             qr: true,
             element: element,
           );
@@ -279,7 +305,12 @@ class CustomPdfService {
           await _drawBarcodeWithLabel(
             graphics,
             drawRect,
-            element.resolveValue(data, batchIndex: batchIndex),
+            element.resolveValue(
+              data,
+              batchIndex: batchIndex,
+              pageNumber: pageNumber,
+              pageCount: pageCount,
+            ),
             element: element,
             template: template,
           );

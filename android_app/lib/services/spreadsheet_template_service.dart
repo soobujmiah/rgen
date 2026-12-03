@@ -19,6 +19,14 @@ class CsvTemplateSpec {
   final List<List<String>> sampleRows;
   final Map<String, String> columnHints;
 
+  /// Headers whose cells must stay text in Excel.
+  ///
+  /// Excel silently converts `02/05/2026` to the serial date `2/5/2026` when a
+  /// cell is typed while the column is "General". Formatting these columns as
+  /// Text (`@`) in the exported workbook keeps the leading zero, so the
+  /// certificate never prints `2/05/2026`.
+  final Set<String> dateColumns;
+
   const CsvTemplateSpec({
     required this.title,
     required this.description,
@@ -27,6 +35,7 @@ class CsvTemplateSpec {
     required this.headers,
     required this.sampleRows,
     this.columnHints = const {},
+    this.dateColumns = const {},
   });
 
   List<List<String>> rowsFor({required bool includeSampleRows}) {
@@ -68,6 +77,7 @@ class SpreadsheetTemplateService {
     required String sheetName,
     required List<String> headers,
     List<List<String>> rows = const [],
+    Set<String> dateColumns = const {},
   }) {
     final workbook = Excel.createExcel();
     final targetName = workbook.getDefaultSheet() ?? 'Sheet1';
@@ -87,13 +97,27 @@ class SpreadsheetTemplateService {
       cell.cellStyle = headerStyle;
     }
 
+    // Text number format ('@') on date columns stops Excel from re-parsing
+    // `02/05/2026` into `2/5/2026` while the user edits the template.
+    final textStyle = CellStyle(
+      fontColorHex: ExcelColor.black,
+      numberFormat: NumFormat.standard_49,
+    );
+    final textColumnIndexes = <int>[
+      for (var col = 0; col < headers.length; col++)
+        if (dateColumns.contains(headers[col])) col,
+    ];
+
     for (var r = 0; r < rows.length; r++) {
       final row = rows[r];
       for (var col = 0; col < headers.length; col++) {
         final value = col < row.length ? row[col] : '';
-        sheet
-            .cell(CellIndex.indexByColumnRow(columnIndex: col, rowIndex: r + 1))
-            .value = TextCellValue(value);
+        final cell = sheet
+            .cell(CellIndex.indexByColumnRow(columnIndex: col, rowIndex: r + 1));
+        cell.value = TextCellValue(value);
+        if (textColumnIndexes.contains(col)) {
+          cell.cellStyle = textStyle;
+        }
       }
     }
 
@@ -117,6 +141,7 @@ class SpreadsheetTemplateService {
       sheetName: spec.baseFilename,
       headers: spec.headers,
       rows: rows,
+      dateColumns: spec.dateColumns,
     );
   }
 
@@ -168,6 +193,7 @@ class SpreadsheetTemplateService {
       headers: CertificateModel.csvColumns,
       sampleRows: samples,
       columnHints: CertificateModel.csvColumnHints,
+      dateColumns: const {'from_date', 'to_date', 'date'},
     );
   }
 
@@ -188,6 +214,7 @@ class SpreadsheetTemplateService {
       headers: TestimonialModel.csvColumns,
       sampleRows: samples,
       columnHints: TestimonialModel.csvColumnHints,
+      dateColumns: const {'issue_date'},
     );
   }
 
@@ -222,6 +249,10 @@ class SpreadsheetTemplateService {
       headers: headers,
       sampleRows: headers.isEmpty ? const [] : [sampleRow1, sampleRow2],
       columnHints: hints,
+      dateColumns: {
+        for (final f in fields)
+          if (f.type == StudioElementType.date) f.keyName,
+      },
     );
   }
 

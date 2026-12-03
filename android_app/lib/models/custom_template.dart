@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:intl/intl.dart';
 
+import '../services/date_fields.dart';
+
 /// Element types supported by the RGEN Pro template canvas.
 enum StudioElementType {
   text,
@@ -238,7 +240,25 @@ class StudioElement {
 
   StudioElement copy() => StudioElement.fromJson(toJson());
 
-  String resolveValue(Map<String, String> data, {int batchIndex = 0}) {
+  /// Document tokens that are not data columns but are resolved while drawing:
+  /// `{page}` (this page number), `{pages}` (total pages of the document),
+  /// `{today}` and `{today:dd MMM yyyy}` (fresh date in any [DateFormat]
+  /// pattern). They let a template print "Page 2 of 3" in a footer or a
+  /// signature date without adding rows to the CSV.
+  static final RegExp documentTokenPattern =
+      RegExp(r'\{(page|pages|today)(?::([^}]+))?\}');
+
+  /// True when [text] contains at least one document token.
+  static bool hasDocumentTokens(String text) =>
+      documentTokenPattern.hasMatch(text);
+
+  String resolveValue(
+    Map<String, String> data, {
+    int batchIndex = 0,
+    int pageNumber = 1,
+    int pageCount = 1,
+    DateTime? now,
+  }) {
     var value = (data[keyName] ?? '').trim();
     if (type == StudioElementType.serial) {
       if (value.isEmpty) {
@@ -249,7 +269,12 @@ class StudioElement {
         value = numeric.toString().padLeft(serialDigits, '0');
       }
       final formatted = '$serialPrefix$value$serialSuffix';
-      return _applyTransform(formatted);
+      return _applyDocumentTokens(
+        _applyTransform(formatted),
+        pageNumber: pageNumber,
+        pageCount: pageCount,
+        now: now,
+      );
     }
     if (type == StudioElementType.date && value.isEmpty && defaultValue.isEmpty) {
       try {
@@ -263,11 +288,58 @@ class StudioElement {
       }
     }
     value = value.isEmpty ? defaultValue : value;
+    // Spreadsheet round-trips lose the leading zero (`02/05/2026` -> `2/5/2026`);
+    // re-format through the element's own date pattern so the printed date is
+    // always zero-padded again.
+    if (type == StudioElementType.date && value.isNotEmpty) {
+      value = DateFields.normalize(
+        value,
+        targetFormat: dateFormat.isEmpty ? 'dd/MM/yyyy' : dateFormat,
+      );
+    }
     if (pattern.isNotEmpty) {
       final scope = <String, String>{...data, keyName: value};
       value = interpolate(pattern, scope);
     }
-    return type.isTextLike ? _applyTransform(value) : value;
+    value = type.isTextLike ? _applyTransform(value) : value;
+    return _applyDocumentTokens(
+      value,
+      pageNumber: pageNumber,
+      pageCount: pageCount,
+      now: now,
+    );
+  }
+
+  /// Replaces `{page}`, `{pages}` and `{today[:format]}` with live values.
+  ///
+  /// Unknown or malformed tokens are left untouched so a literal brace in a
+  /// template (for example `{not_a_token}`) can never lose text.
+  String _applyDocumentTokens(
+    String input, {
+    required int pageNumber,
+    required int pageCount,
+    DateTime? now,
+  }) {
+    if (!input.contains('{')) return input;
+    final today = now ?? DateTime.now();
+    return input.replaceAllMapped(documentTokenPattern, (match) {
+      switch (match.group(1)) {
+        case 'page':
+          return pageNumber.toString();
+        case 'pages':
+          return pageCount.toString();
+        case 'today':
+          final format = match.group(2)?.trim();
+          try {
+            return DateFormat(
+              format == null || format.isEmpty ? 'dd/MM/yyyy' : format,
+            ).format(today);
+          } catch (_) {
+            return match.group(0)!;
+          }
+      }
+      return match.group(0)!;
+    });
   }
 
   String _applyTransform(String input) {

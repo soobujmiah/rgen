@@ -1,3 +1,5 @@
+import '../services/date_fields.dart';
+
 /// ===================================================================
 /// RGEN - Testimonial data model
 /// ===================================================================
@@ -94,7 +96,7 @@ class TestimonialModel {
       ps: pick('ps'),
       dist: pick('dist'),
       heldOn: pick('held_on', defaultHeldOn),
-      issueDate: pick('issue_date'),
+      issueDate: DateFields.slashDate(pick('issue_date')),
       registrationNo: pick('registration_no'),
       roll: pick('roll'),
       session: pick('session', defaultSession),

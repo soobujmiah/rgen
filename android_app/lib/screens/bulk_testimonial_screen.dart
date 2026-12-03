@@ -7,6 +7,7 @@ import 'package:syncfusion_flutter_pdf/pdf.dart';
 
 import '../models/testimonial_model.dart';
 import '../services/image_export_service.dart';
+import '../services/pdf_merge_util.dart';
 import '../services/spreadsheet_template_service.dart';
 import '../services/storage_service.dart';
 import '../services/studio_data_service.dart';
@@ -105,12 +106,7 @@ class _BulkTestimonialScreenState extends State<BulkTestimonialScreen> {
             final bytes = await TestimonialPdfService.generatePdf(student);
             final tempDoc = PdfDocument(inputBytes: bytes);
             for (int p = 0; p < tempDoc.pages.count; p++) {
-              final srcPage = tempDoc.pages[p];
-              mergedDoc.pageSettings.size = const Size(842, 595);
-              mergedDoc.pageSettings.orientation = PdfPageOrientation.landscape;
-              final page = mergedDoc.pages.add();
-              final template = srcPage.createTemplate();
-              page.graphics.drawPdfTemplate(template, Offset.zero, const Size(842, 595));
+              PdfMergeUtil.addPageFrom(mergedDoc, tempDoc.pages[p]);
             }
             tempDoc.dispose();
             success++;
@@ -121,8 +117,11 @@ class _BulkTestimonialScreenState extends State<BulkTestimonialScreen> {
         final mergedBytes = Uint8List.fromList(mergedDoc.saveSync());
         mergedDoc.dispose();
         final filename = 'Testimonials_Merged_${DateFormat('yyyyMMdd_HHmmss').format(DateTime.now())}.pdf';
-        await StorageService.savePdf(bytes: mergedBytes, filename: filename, subfolder: 'testimonials');
-        setState(() => _statusMessage = 'Completed! $success/${selectedIndices.length} merged into $filename');
+        final mergedPath = await StorageService.savePdf(
+            bytes: mergedBytes, filename: filename, subfolder: 'testimonials');
+        setState(() => _statusMessage = mergedPath == null
+            ? 'Merged $success/${selectedIndices.length} but the file could not be saved — check storage permission.'
+            : 'Completed! $success/${selectedIndices.length} merged into $filename');
         if (mounted) {
           Navigator.push(
             context,
@@ -137,7 +136,7 @@ class _BulkTestimonialScreenState extends State<BulkTestimonialScreen> {
           );
         }
       } else {
-        int successCount = 0, imageCount = 0;
+        int successCount = 0, imageCount = 0, saveFailures = 0;
         for (int idx = 0; idx < selectedIndices.length; idx++) {
           final i = selectedIndices[idx];
           final student = _students[i];
@@ -151,7 +150,13 @@ class _BulkTestimonialScreenState extends State<BulkTestimonialScreen> {
             final base = student.suggestedFilename.replaceAll('.pdf', '').replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
             final roll = student.roll.trim().isNotEmpty ? '_${student.roll.trim()}' : '';
             final filename = '${(idx + 1).toString().padLeft(3, '0')}_$base$roll.pdf';
-            await StorageService.savePdf(bytes: bytes, filename: filename, subfolder: 'testimonials');
+            final savedPdf = await StorageService.savePdf(
+                bytes: bytes, filename: filename, subfolder: 'testimonials');
+            if (savedPdf == null) {
+              saveFailures++;
+              debugPrint('Could not save $filename');
+              continue;
+            }
             if (_alsoExportImages) {
               try {
                 final images = await ImageExportService.rasterise(pdfBytes: bytes, baseName: filename, format: _imageFormat);
@@ -169,7 +174,9 @@ class _BulkTestimonialScreenState extends State<BulkTestimonialScreen> {
           }
         }
         final imageNote = _alsoExportImages ? ' (+$imageCount ${_imageFormat.label})' : '';
-        setState(() => _statusMessage = 'Completed. $successCount/${selectedIndices.length} saved$imageNote to /sdcard/Documents/rgen/testimonials/');
+        setState(() => _statusMessage = saveFailures == 0
+            ? 'Completed. $successCount/${selectedIndices.length} saved$imageNote to /sdcard/Documents/rgen/testimonials/'
+            : 'Saved $successCount/${selectedIndices.length}$imageNote — $saveFailures file(s) could not be written (storage permission).');
       }
     } finally {
       if (mounted) setState(() => _isProcessing = false);

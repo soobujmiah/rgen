@@ -14,6 +14,7 @@ import '../services/custom_pdf_service.dart';
 import '../services/custom_template_store.dart';
 import '../services/smart_editable_service.dart';
 import '../services/spreadsheet_template_service.dart';
+import '../services/studio_document_tools.dart';
 import '../services/studio_ocr_service.dart';
 import '../widgets/color_picker_dialog.dart';
 import '../widgets/csv_template_sheet.dart';
@@ -46,6 +47,11 @@ class _CustomTemplateEditorScreenState
   bool _snapCenterH = false;
   bool _snapCenterV = false;
 
+  /// Elements selected on top of [selectedId] (long-press / select-all).
+  final Set<String> _extraSelection = <String>{};
+  final Map<String, Offset> _dragOrigins = <String, Offset>{};
+  Offset _dragAccum = Offset.zero;
+
   StudioElement? _copiedStyle;
   StudioElement? _clipboardElement;
 
@@ -62,6 +68,71 @@ class _CustomTemplateEditorScreenState
       if (e.id == selectedId) return e;
     }
     return null;
+  }
+
+  /// Every element currently selected, primary first. Multi-select is additive
+  /// on top of [selectedId] so the whole single-element workflow (properties,
+  /// resize handles, quick edit) keeps working unchanged.
+  List<StudioElement> get selectedElements {
+    final list = <StudioElement>[];
+    final primary = selected;
+    if (primary != null) list.add(primary);
+    for (final e in page.elements) {
+      if (e.id == selectedId) continue;
+      if (_extraSelection.contains(e.id)) list.add(e);
+    }
+    return list;
+  }
+
+  int get selectionCount => selectedElements.length;
+
+  bool _isSelected(String id) =>
+      id == selectedId || _extraSelection.contains(id);
+
+  /// Long-press on the canvas: adds / removes an element from the selection.
+  void _toggleInSelection(StudioElement element) {
+    _checkpoint();
+    setState(() {
+      if (selectionCount <= 1) {
+        selectedId = element.id;
+        _extraSelection.clear();
+        return;
+      }
+      if (_extraSelection.contains(element.id)) {
+        _extraSelection.remove(element.id);
+      } else if (selectedId == element.id) {
+        // Promote another element to primary so the first tap still deselects.
+        final remaining =
+            page.elements.where((e) => _extraSelection.contains(e.id)).toList();
+        if (remaining.isNotEmpty) {
+          _extraSelection.remove(remaining.first.id);
+          selectedId = remaining.first.id;
+        } else {
+          selectedId = null;
+        }
+      } else {
+        _extraSelection.add(element.id);
+      }
+    });
+  }
+
+  void _selectAllOnPage() {
+    setState(() {
+      _extraSelection
+        ..clear()
+        ..addAll(page.elements.map((e) => e.id));
+      if (page.elements.isNotEmpty) {
+        selectedId = page.elements.last.id;
+        _extraSelection.remove(selectedId);
+      }
+    });
+  }
+
+  void _clearSelection() {
+    setState(() {
+      selectedId = null;
+      _extraSelection.clear();
+    });
   }
 
   @override
@@ -123,6 +194,9 @@ class _CustomTemplateEditorScreenState
         .clamp(0, math.max(0, template.pages.length - 1))
         .toInt();
     selectedId = null;
+    _extraSelection.clear();
+    _dragOrigins.clear();
+    _dragAccum = Offset.zero;
     dirty = true;
     setState(() {});
   }
@@ -432,6 +506,96 @@ class _CustomTemplateEditorScreenState
           ),
         ]);
         break;
+      case 'footer_block':
+        page.elements.addAll([
+          StudioElement(
+            id: '${stamp}_fline',
+            type: StudioElementType.line,
+            keyName: 'footer_line_$seq',
+            label: 'Footer Divider',
+            x: 0.08,
+            y: 0.915,
+            width: 0.84,
+            height: 0.01,
+            borderColorArgb: 0xFF94A3B8,
+            borderWidth: 0.8,
+          ),
+          StudioElement(
+            id: '${stamp}_fnote',
+            type: StudioElementType.text,
+            keyName: 'footer_note_$seq',
+            label: 'Footer Note',
+            defaultValue: 'This document was issued by RGEN.',
+            x: 0.08,
+            y: 0.925,
+            width: 0.56,
+            height: 0.035,
+            fontSize: 9,
+            colorArgb: 0xFF475569,
+            alignment: StudioTextAlignment.left,
+          ),
+          StudioElement(
+            id: '${stamp}_fpage',
+            type: StudioElementType.text,
+            keyName: '',
+            label: 'Page Number',
+            defaultValue: 'Page {page} of {pages}',
+            x: 0.66,
+            y: 0.925,
+            width: 0.26,
+            height: 0.035,
+            fontSize: 9,
+            colorArgb: 0xFF475569,
+            alignment: StudioTextAlignment.right,
+          ),
+        ]);
+        break;
+      case 'page_number_block':
+        page.elements.add(
+          StudioElement(
+            id: '${stamp}_pn',
+            type: StudioElementType.text,
+            keyName: '',
+            label: 'Page Number',
+            defaultValue: 'Page {page} of {pages}',
+            x: 0.38,
+            y: 0.93,
+            width: 0.24,
+            height: 0.035,
+            fontSize: 9,
+            alignment: StudioTextAlignment.center,
+            colorArgb: 0xFF475569,
+          ),
+        );
+        break;
+      case 'date_line_block':
+        page.elements.addAll([
+          StudioElement(
+            id: '${stamp}_dl',
+            type: StudioElementType.text,
+            keyName: '',
+            label: 'Issue Date',
+            defaultValue: 'Date: {today:dd MMM yyyy}',
+            x: 0.08,
+            y: 0.86,
+            width: 0.30,
+            height: 0.035,
+            fontSize: 10,
+          ),
+          StudioElement(
+            id: '${stamp}_dline',
+            type: StudioElementType.line,
+            keyName: 'issue_date_line_$seq',
+            label: 'Date Line',
+            x: 0.36,
+            y: 0.885,
+            width: 0.22,
+            height: 0.01,
+            borderColorArgb: 0xFF000000,
+            borderWidth: 0.8,
+          ),
+        ]);
+        break;
       case 'page_frame':
         page.showPageBorder = true;
         page.pageBorderWidth = 2.5;
@@ -441,21 +605,6 @@ class _CustomTemplateEditorScreenState
     if (page.elements.isNotEmpty) {
       selectedId = page.elements.last.id;
     }
-    setState(() {});
-  }
-
-  void _duplicateSelected() {
-    final element = selected;
-    if (element == null) return;
-    _checkpoint();
-    final copy = element.copy();
-    copy.id = '${DateTime.now().microsecondsSinceEpoch}_copy';
-    copy.keyName = '${copy.keyName}_copy';
-    copy.label = '${copy.label} Copy';
-    copy.x = (copy.x + 0.025).clamp(0, 1 - copy.width).toDouble();
-    copy.y = (copy.y + 0.025).clamp(0, 1 - copy.height).toDouble();
-    page.elements.add(copy);
-    selectedId = copy.id;
     setState(() {});
   }
 
@@ -489,9 +638,14 @@ class _CustomTemplateEditorScreenState
 
   void _pasteStyleToSelected() {
     final src = _copiedStyle;
-    final target = selected;
-    if (src == null || target == null) return;
+    if (src == null) return;
+    final targets = selectedElements;
+    if (targets.isEmpty) return;
     _checkpoint();
+    final target = targets.first;
+    for (final extra in targets.skip(1)) {
+      _copyStyleOnto(extra, src);
+    }
     target
       ..fontFamily = src.fontFamily
       ..fontPath = src.fontPath
@@ -516,13 +670,122 @@ class _CustomTemplateEditorScreenState
     _message('Applied style to "${target.label}".');
   }
 
+  /// Deletes the primary element and every multi-selected element.
   void _deleteSelected() {
-    final element = selected;
-    if (element == null) return;
+    final targets = selectedElements.where((e) => !e.locked).toList();
+    if (targets.isEmpty) return;
     _checkpoint();
-    page.elements.removeWhere((e) => e.id == element.id);
+    final ids = targets.map((e) => e.id).toSet();
+    page.elements.removeWhere((e) => ids.contains(e.id));
     selectedId = null;
+    _extraSelection.clear();
     setState(() {});
+  }
+
+  /// Locks or unlocks every selected element at once.
+  void _setSelectionLocked(bool locked) {
+    final targets = selectedElements;
+    if (targets.isEmpty) return;
+    _checkpoint();
+    for (final e in targets) {
+      e.locked = locked;
+    }
+    setState(() {});
+    _message(locked
+        ? 'Locked ${targets.length} element(s).'
+        : 'Unlocked ${targets.length} element(s).');
+  }
+
+  /// Duplicates the primary element; multi-selected elements are duplicated
+  /// too so a group of boxes can be cloned in one step.
+  void _duplicateSelection() {
+    final targets = selectedElements;
+    if (targets.isEmpty) return;
+    _checkpoint();
+    final created = <String>[];
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    for (var i = 0; i < targets.length; i++) {
+      final copy = targets[i].copy();
+      copy.id = '${stamp}_copy$i';
+      copy.keyName =
+          copy.keyName.isEmpty ? '' : '${copy.keyName}_copy${i + 1}';
+      copy.label = copy.label.isEmpty ? '' : '${copy.label} Copy';
+      copy.x = (copy.x + 0.025).clamp(0.0, 1 - copy.width).toDouble();
+      copy.y = (copy.y + 0.025).clamp(0.0, 1 - copy.height).toDouble();
+      page.elements.add(copy);
+      created.add(copy.id);
+    }
+    selectedId = created.isEmpty ? null : created.last;
+    _extraSelection
+      ..clear()
+      ..addAll(created.take(created.length - 1));
+    setState(() {});
+  }
+
+  /// Applies a style to every selected element (multi-select aware).
+  void _applyStyleToSelection(StudioElement source) {
+    _copiedStyle = source.copy();
+    final targets = selectedElements.where((e) => e.id != source.id).toList();
+    if (targets.isEmpty) {
+      _message('Style copied from "${source.label}". Select another element and Paste Style.');
+      setState(() {});
+      return;
+    }
+    _checkpoint();
+    for (final target in targets) {
+      _copyStyleOnto(target, source);
+    }
+    setState(() {});
+    _message('Applied style to ${targets.length} element(s).');
+  }
+
+  void _copyStyleOnto(StudioElement target, StudioElement src) {
+    target
+      ..fontFamily = src.fontFamily
+      ..fontPath = src.fontPath
+      ..fontSize = src.fontSize
+      ..minFontSize = src.minFontSize
+      ..colorArgb = src.colorArgb
+      ..bold = src.bold
+      ..italic = src.italic
+      ..underline = src.underline
+      ..alignment = src.alignment
+      ..verticalAlignment = src.verticalAlignment
+      ..textTransform = src.textTransform
+      ..lineHeight = src.lineHeight
+      ..letterSpacing = src.letterSpacing
+      ..borderColorArgb = src.borderColorArgb
+      ..fillColorArgb = src.fillColorArgb
+      ..borderWidth = src.borderWidth
+      ..borderRadius = src.borderRadius
+      ..padding = src.padding
+      ..opacity = src.opacity;
+  }
+
+  void _alignElementSelection(String mode) {
+    final targets = selectedElements;
+    if (targets.length < 2) {
+      _alignSelected(mode);
+      return;
+    }
+    _checkpoint();
+    StudioDocumentTools.alignSelection(targets, mode);
+    setState(() {});
+    _message('Aligned ${targets.length} elements.');
+  }
+
+  void _distributeSelection({required bool horizontal}) {
+    final targets = selectedElements;
+    if (targets.length < 3) {
+      _message('Select three or more elements to distribute them evenly.');
+      return;
+    }
+    _checkpoint();
+    StudioDocumentTools.distributeSelection(targets, horizontal: horizontal);
+    setState(() {});
+    _message(horizontal
+        ? 'Distributed ${targets.length} elements horizontally.'
+        : 'Distributed ${targets.length} elements vertically.');
   }
 
   void _moveLayer(int direction) {
@@ -540,11 +803,13 @@ class _CustomTemplateEditorScreenState
   }
 
   void _nudgeSelected(double dx, double dy) {
-    final element = selected;
-    if (element == null || element.locked) return;
+    final targets = selectedElements.where((e) => !e.locked).toList();
+    if (targets.isEmpty) return;
     _checkpoint();
-    element.x = (element.x + dx).clamp(0.0, 1.0 - element.width).toDouble();
-    element.y = (element.y + dy).clamp(0.0, 1.0 - element.height).toDouble();
+    for (final element in targets) {
+      element.x = (element.x + dx).clamp(0.0, 1.0 - element.width).toDouble();
+      element.y = (element.y + dy).clamp(0.0, 1.0 - element.height).toDouble();
+    }
     setState(() {});
   }
 
@@ -587,6 +852,11 @@ class _CustomTemplateEditorScreenState
     }
     setState(() {});
   }
+
+  void _nudgeLeftShortcut() => _nudgeSelected(-0.004, 0);
+  void _nudgeRightShortcut() => _nudgeSelected(0.004, 0);
+  void _nudgeUpShortcut() => _nudgeSelected(0, -0.004);
+  void _nudgeDownShortcut() => _nudgeSelected(0, 0.004);
 
   double _snap(double value) {
     if (!template.snapToGrid) return value;
@@ -1540,6 +1810,269 @@ class _CustomTemplateEditorScreenState
   }
 
   @override
+  // ------------------------------------------------- document tools (UI)
+
+  Future<void> _openFindReplace() async {
+    final searchCtrl = TextEditingController();
+    final replaceCtrl = TextEditingController();
+    var matchCase = false;
+    var includeKeys = true;
+    var hits = <DocumentHit>[];
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.find_replace, size: 20),
+              SizedBox(width: 8),
+              Text('Find & Replace'),
+            ],
+          ),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: searchCtrl,
+                  autofocus: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Find in labels, keys, values & formulas',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                  onChanged: (_) => setDialogState(() {
+                    hits = StudioDocumentTools.find(
+                      template,
+                      searchCtrl.text,
+                      matchCase: matchCase,
+                      includeKeys: includeKeys,
+                    );
+                  }),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: replaceCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Replace with',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+                SwitchListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  value: matchCase,
+                  onChanged: (v) => setDialogState(() {
+                    matchCase = v;
+                    hits = StudioDocumentTools.find(
+                      template,
+                      searchCtrl.text,
+                      matchCase: matchCase,
+                      includeKeys: includeKeys,
+                    );
+                  }),
+                  title: const Text('Match case', style: TextStyle(fontSize: 13)),
+                ),
+                SwitchListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  value: includeKeys,
+                  onChanged: (v) => setDialogState(() {
+                    includeKeys = v;
+                    hits = StudioDocumentTools.find(
+                      template,
+                      searchCtrl.text,
+                      matchCase: matchCase,
+                      includeKeys: includeKeys,
+                    );
+                  }),
+                  title: const Text('Also rename data keys (CSV columns)',
+                      style: TextStyle(fontSize: 13)),
+                ),
+                const Divider(),
+                if (searchCtrl.text.isNotEmpty && hits.isEmpty)
+                  const Text('No matches.', style: TextStyle(fontSize: 12))
+                else
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      '${hits.length} matching element(s)',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+                if (hits.isNotEmpty)
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 160),
+                    child: ListView(
+                      shrinkWrap: true,
+                      children: [
+                        for (final hit in hits.take(50))
+                          ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(Icons.search, size: 16),
+                            title: Text(
+                              '${hit.elementLabel}  ·  ${hit.field}',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            subtitle: Text(hit.pageLabel,
+                                style: const TextStyle(fontSize: 10)),
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Close'),
+            ),
+            FilledButton.icon(
+              onPressed: searchCtrl.text.isEmpty
+                  ? null
+                  : () {
+                      _checkpoint();
+                      final count = StudioDocumentTools.replaceAll(
+                        template,
+                        searchCtrl.text,
+                        replaceCtrl.text,
+                        matchCase: matchCase,
+                        includeKeys: includeKeys,
+                      );
+                      setState(() {});
+                      Navigator.pop(ctx);
+                      _message(count == 0
+                          ? 'Nothing to replace.'
+                          : 'Replaced $count field(s) across ${template.pages.length} page(s).');
+                    },
+              icon: const Icon(Icons.done_all, size: 18),
+              label: const Text('Replace all'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openInspector() async {
+    var issues = StudioDocumentTools.inspect(template);
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Row(
+            children: [
+              const Icon(Icons.fact_check_outlined, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  issues.isEmpty
+                      ? 'Document check — all clear'
+                      : 'Document check — ${issues.length} finding(s)',
+                ),
+              ),
+            ],
+          ),
+          content: SizedBox(
+            width: 430,
+            child: issues.isEmpty
+                ? const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 18),
+                    child: Text(
+                      'No missing keys, clipped elements, broken images or '
+                      'invalid date patterns were found.',
+                      style: TextStyle(fontSize: 13),
+                    ),
+                  )
+                : ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 380),
+                    child: ListView(
+                      shrinkWrap: true,
+                      children: [
+                        for (final issue in issues)
+                          ListTile(
+                            dense: true,
+                            leading: Icon(
+                              switch (issue.level) {
+                                DocumentIssueLevel.error => Icons.error,
+                                DocumentIssueLevel.warning => Icons.warning_amber,
+                                DocumentIssueLevel.info => Icons.info_outline,
+                              },
+                              size: 18,
+                              color: switch (issue.level) {
+                                DocumentIssueLevel.error => Colors.red,
+                                DocumentIssueLevel.warning => Colors.orange,
+                                DocumentIssueLevel.info => Colors.blueGrey,
+                              },
+                            ),
+                            title: Text(issue.title,
+                                style: const TextStyle(fontSize: 12.5)),
+                            subtitle: Text(issue.detail,
+                                style: const TextStyle(fontSize: 11)),
+                            onTap: issue.elementId.isEmpty
+                                ? null
+                                : () {
+                                    Navigator.pop(ctx);
+                                    _jumpToElement(issue.pageId, issue.elementId);
+                                  },
+                          ),
+                      ],
+                    ),
+                  ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Close'),
+            ),
+            if (issues.any((i) => i.autoFixable))
+              FilledButton.icon(
+                onPressed: () {
+                  _checkpoint();
+                  final fixed = StudioDocumentTools.autoFix(template);
+                  setState(() {});
+                  setDialogState(() {
+                    issues = StudioDocumentTools.inspect(template);
+                  });
+                  _message(fixed == 0
+                      ? 'Nothing could be repaired automatically.'
+                      : 'Repaired $fixed element(s).');
+                },
+                icon: const Icon(Icons.build_circle_outlined, size: 18),
+                label: const Text('Fix automatically'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _jumpToElement(String pageId, String elementId) {
+    final index = template.pages.indexWhere((p) => p.id == pageId);
+    setState(() {
+      if (index >= 0) pageIndex = index;
+      selectedId = elementId;
+      _extraSelection.clear();
+      cleanPreview = false;
+    });
+  }
+
+  void _zoomTo(double scale) {
+    setState(() => zoomMode = true);
+    transformation.value = Matrix4.diagonal3Values(scale, scale, 1.0);
+  }
+
+  void _zoomToFit() {
+    setState(() => zoomMode = false);
+    transformation.value = Matrix4.identity();
+  }
+
   Widget build(BuildContext context) {
     final selectedElement = selected;
     return PopScope(
@@ -1550,7 +2083,38 @@ class _CustomTemplateEditorScreenState
           Navigator.pop(context, true);
         }
       },
-      child: Scaffold(
+      child: CallbackShortcuts(
+        // Hardware-keyboard shortcuts for the document editor. They only fire
+        // while the canvas has focus, so typing inside a text field is never
+        // intercepted.
+        bindings: <ShortcutActivator, VoidCallback>{
+          const SingleActivator(LogicalKeyboardKey.keyZ, control: true): _undo,
+          const SingleActivator(LogicalKeyboardKey.keyZ, meta: true): _undo,
+          const SingleActivator(LogicalKeyboardKey.keyZ,
+              control: true, shift: true): _redo,
+          const SingleActivator(LogicalKeyboardKey.keyZ,
+              meta: true, shift: true): _redo,
+          const SingleActivator(LogicalKeyboardKey.keyY, control: true): _redo,
+          const SingleActivator(LogicalKeyboardKey.keyS, control: true):
+              () => _save(),
+          const SingleActivator(LogicalKeyboardKey.keyA, control: true):
+              _selectAllOnPage,
+          const SingleActivator(LogicalKeyboardKey.keyD, control: true):
+              _duplicateSelection,
+          const SingleActivator(LogicalKeyboardKey.delete): _deleteSelected,
+          const SingleActivator(LogicalKeyboardKey.backspace): _deleteSelected,
+          const SingleActivator(LogicalKeyboardKey.escape): _clearSelection,
+          const SingleActivator(LogicalKeyboardKey.arrowLeft):
+              _nudgeLeftShortcut,
+          const SingleActivator(LogicalKeyboardKey.arrowRight):
+              _nudgeRightShortcut,
+          const SingleActivator(LogicalKeyboardKey.arrowUp): _nudgeUpShortcut,
+          const SingleActivator(LogicalKeyboardKey.arrowDown):
+              _nudgeDownShortcut,
+        },
+        child: Focus(
+          autofocus: true,
+          child: Scaffold(
         appBar: AppBar(
           title: GestureDetector(
             onTap: _editTemplateSettings,
@@ -1635,6 +2199,27 @@ class _CustomTemplateEditorScreenState
                     break;
                   case 'layers':
                     _showLayers();
+                    break;
+                  case 'find_replace':
+                    _openFindReplace();
+                    break;
+                  case 'inspector':
+                    _openInspector();
+                    break;
+                  case 'select_all':
+                    _selectAllOnPage();
+                    break;
+                  case 'clear_selection':
+                    _clearSelection();
+                    break;
+                  case 'zoom_fit':
+                    _zoomToFit();
+                    break;
+                  case 'zoom_100':
+                    _zoomTo(1.0);
+                    break;
+                  case 'zoom_200':
+                    _zoomTo(2.0);
                     break;
                   case 'paste_el':
                     _pasteClipboardElement();
@@ -1761,6 +2346,66 @@ class _CustomTemplateEditorScreenState
                   child: ListTile(
                     leading: Icon(Icons.layers),
                     title: Text('Layers'),
+                  ),
+                ),
+                const PopupMenuDivider(),
+                const PopupMenuItem(
+                  value: 'find_replace',
+                  child: ListTile(
+                    leading: Icon(Icons.find_replace),
+                    title: Text('Find & Replace'),
+                    subtitle: Text(
+                      'Search across every page and field',
+                      style: TextStyle(fontSize: 10),
+                    ),
+                  ),
+                ),
+                const PopupMenuItem(
+                  value: 'inspector',
+                  child: ListTile(
+                    leading: Icon(Icons.fact_check_outlined),
+                    title: Text('Document check (inspector)'),
+                    subtitle: Text(
+                      'Missing keys, clipped box, broken image',
+                      style: TextStyle(fontSize: 10),
+                    ),
+                  ),
+                ),
+                const PopupMenuDivider(),
+                const PopupMenuItem(
+                  value: 'select_all',
+                  child: ListTile(
+                    leading: Icon(Icons.select_all),
+                    title: Text('Select all on this page'),
+                  ),
+                ),
+                const PopupMenuItem(
+                  value: 'clear_selection',
+                  child: ListTile(
+                    leading: Icon(Icons.deselect),
+                    title: Text('Clear selection'),
+                  ),
+                ),
+                PopupMenuDivider(),
+                const PopupMenuItem(
+                  value: 'zoom_fit',
+                  child: ListTile(
+                    leading: Icon(Icons.fit_screen),
+                    title: Text('Zoom: fit page'),
+                  ),
+                ),
+                const PopupMenuItem(
+                  value: 'zoom_100',
+                  child: ListTile(
+                    leading: Icon(Icons.zoom_in),
+                    title: Text('Zoom: 100%'),
+                  ),
+                ),
+                const PopupMenuItem(
+                  value: 'zoom_200',
+                  child: ListTile(
+                    leading: Icon(Icons.zoom_in_map),
+                    title: Text('Zoom: 200%'),
                   ),
                 ),
                 if (_clipboardElement != null)
@@ -1950,21 +2595,44 @@ class _CustomTemplateEditorScreenState
                           icon: const Icon(Icons.tune),
                         ),
                         PopupMenuButton<String>(
-                          tooltip: 'Align to page',
+                          tooltip: selectionCount > 1
+                              ? 'Align selection'
+                              : 'Align to page',
                           icon: const Icon(Icons.align_horizontal_center),
-                          onSelected: _alignSelected,
-                          itemBuilder: (_) => const [
-                            PopupMenuItem(value: 'left', child: Text('Align Left')),
-                            PopupMenuItem(value: 'center_h', child: Text('Center Horizontally')),
-                            PopupMenuItem(value: 'right', child: Text('Align Right')),
-                            PopupMenuDivider(),
-                            PopupMenuItem(value: 'top', child: Text('Align Top')),
-                            PopupMenuItem(value: 'center_v', child: Text('Center Vertically')),
-                            PopupMenuItem(value: 'bottom', child: Text('Align Bottom')),
-                            PopupMenuDivider(),
-                            PopupMenuItem(value: 'full_w', child: Text('Fit Full Width')),
-                            PopupMenuItem(value: 'square', child: Text('Make Square (1:1)')),
-                          ],
+                          onSelected: selectionCount > 1
+                              ? _alignElementSelection
+                              : _alignSelected,
+                          itemBuilder: (_) => selectionCount > 1
+                              ? const [
+                                  PopupMenuItem(
+                                      value: 'left', child: Text('Align Left Edges')),
+                                  PopupMenuItem(
+                                      value: 'center',
+                                      child: Text('Align Centres')),
+                                  PopupMenuItem(
+                                      value: 'right', child: Text('Align Right Edges')),
+                                  PopupMenuDivider(),
+                                  PopupMenuItem(
+                                      value: 'top', child: Text('Align Top Edges')),
+                                  PopupMenuItem(
+                                      value: 'middle',
+                                      child: Text('Align Middles')),
+                                  PopupMenuItem(
+                                      value: 'bottom',
+                                      child: Text('Align Bottom Edges')),
+                                ]
+                              : const [
+                                  PopupMenuItem(value: 'left', child: Text('Align Left')),
+                                  PopupMenuItem(value: 'center_h', child: Text('Center Horizontally')),
+                                  PopupMenuItem(value: 'right', child: Text('Align Right')),
+                                  PopupMenuDivider(),
+                                  PopupMenuItem(value: 'top', child: Text('Align Top')),
+                                  PopupMenuItem(value: 'center_v', child: Text('Center Vertically')),
+                                  PopupMenuItem(value: 'bottom', child: Text('Align Bottom')),
+                                  PopupMenuDivider(),
+                                  PopupMenuItem(value: 'full_w', child: Text('Fit Full Width')),
+                                  PopupMenuItem(value: 'square', child: Text('Make Square (1:1)')),
+                                ],
                         ),
                         IconButton(
                           tooltip: 'Nudge left',
@@ -1987,10 +2655,29 @@ class _CustomTemplateEditorScreenState
                           icon: const Icon(Icons.arrow_drop_down),
                         ),
                         IconButton(
-                          tooltip: 'Duplicate',
-                          onPressed: _duplicateSelected,
+                          tooltip: selectionCount > 1
+                              ? 'Duplicate selection'
+                              : 'Duplicate',
+                          onPressed: _duplicateSelection,
                           icon: const Icon(Icons.copy),
                         ),
+                        if (selectionCount > 2)
+                          PopupMenuButton<bool>(
+                            tooltip: 'Distribute evenly',
+                            icon: const Icon(Icons.straighten),
+                            onSelected: (horizontal) =>
+                                _distributeSelection(horizontal: horizontal),
+                            itemBuilder: (_) => const [
+                              PopupMenuItem(
+                                value: true,
+                                child: Text('Distribute horizontally'),
+                              ),
+                              PopupMenuItem(
+                                value: false,
+                                child: Text('Distribute vertically'),
+                              ),
+                            ],
+                          ),
                         IconButton(
                           tooltip: 'Copy element (for pasting on any page)',
                           onPressed: _copyElementToClipboard,
@@ -2018,12 +2705,13 @@ class _CustomTemplateEditorScreenState
                           icon: const Icon(Icons.flip_to_front),
                         ),
                         IconButton(
-                          tooltip: selectedElement.locked ? 'Unlock' : 'Lock',
-                          onPressed: () {
-                            _checkpoint();
-                            selectedElement.locked = !selectedElement.locked;
-                            setState(() {});
-                          },
+                          tooltip: selectedElement.locked
+                              ? 'Unlock'
+                              : (selectionCount > 1
+                                  ? 'Lock selection'
+                                  : 'Lock'),
+                          onPressed: () =>
+                              _setSelectionLocked(!selectedElement.locked),
                           icon: Icon(
                             selectedElement.locked
                                 ? Icons.lock
@@ -2062,6 +2750,16 @@ class _CustomTemplateEditorScreenState
                         tooltip: 'Layers',
                         onPressed: _showLayers,
                         icon: const Icon(Icons.layers_outlined),
+                      ),
+                      IconButton(
+                        tooltip: 'Find & Replace',
+                        onPressed: _openFindReplace,
+                        icon: const Icon(Icons.find_replace),
+                      ),
+                      IconButton(
+                        tooltip: 'Document check',
+                        onPressed: _openInspector,
+                        icon: const Icon(Icons.fact_check_outlined),
                       ),
                       IconButton(
                         tooltip: 'Grid',
@@ -2111,6 +2809,8 @@ class _CustomTemplateEditorScreenState
           ],
         ),
       ),
+        ),
+      ),
     );
   }
 
@@ -2155,7 +2855,7 @@ class _CustomTemplateEditorScreenState
     final canvasScale = width / page.widthPoints;
 
     return GestureDetector(
-      onTap: zoomMode ? null : () => setState(() => selectedId = null),
+      onTap: zoomMode ? null : _clearSelection,
       child: Container(
         width: width,
         height: height,
@@ -2250,7 +2950,9 @@ class _CustomTemplateEditorScreenState
     double canvasWidth,
     double canvasHeight,
   ) {
-    final isSelected = !cleanPreview && e.id == selectedId;
+    final isSelected = !cleanPreview && _isSelected(e.id);
+    final isPrimary =
+        !cleanPreview && e.id == selectedId && selectionCount <= 1;
     final left = e.x * canvasWidth;
     final top = e.y * canvasHeight;
     final width = e.width * canvasWidth;
@@ -2266,39 +2968,69 @@ class _CustomTemplateEditorScreenState
           behavior: HitTestBehavior.opaque,
           onTap: zoomMode || cleanPreview
               ? null
-              : () => setState(() => selectedId = e.id),
+              : () {
+                  if (_isSelected(e.id) && selectionCount > 1) return;
+                  setState(() {
+                    selectedId = e.id;
+                    _extraSelection.clear();
+                  });
+                },
+          onLongPress: zoomMode || cleanPreview || e.locked
+              ? null
+              : () => _toggleInSelection(e),
           onDoubleTap:
               zoomMode || cleanPreview ? null : () => _openProperties(e),
           onPanStart: zoomMode || cleanPreview || e.locked
               ? null
               : (_) {
                   _checkpoint();
-                  selectedId = e.id;
+                  if (!_isSelected(e.id)) {
+                    selectedId = e.id;
+                    _extraSelection.clear();
+                  }
+                  _dragAccum = Offset.zero;
+                  _dragOrigins
+                    ..clear()
+                    ..addEntries(
+                      selectedElements
+                          .where((el) => !el.locked)
+                          .map((el) => MapEntry(el.id, Offset(el.x, el.y))),
+                    );
+                  setState(() {});
                 },
           onPanUpdate: zoomMode || cleanPreview || e.locked
               ? null
               : (details) {
-                  var nx = _snap(
-                    e.x + details.delta.dx / canvasWidth,
-                  ).clamp(0.0, 1.0 - e.width).toDouble();
-                  var ny = _snap(
-                    e.y + details.delta.dy / canvasHeight,
-                  ).clamp(0.0, 1.0 - e.height).toDouble();
-
-                  final centerX = nx + e.width / 2;
-                  final centerY = ny + e.height / 2;
+                  if (_dragOrigins.isEmpty) {
+                    _dragOrigins[e.id] = Offset(e.x, e.y);
+                  }
+                  _dragAccum += Offset(
+                    details.delta.dx / canvasWidth,
+                    details.delta.dy / canvasHeight,
+                  );
                   var snapH = false;
                   var snapV = false;
-                  if ((centerX - 0.5).abs() < 0.012) {
-                    nx = 0.5 - e.width / 2;
-                    snapH = true;
+                  // Every selected box follows the pointer rigidly, so a
+                  // multi-selection keeps its internal spacing while dragging.
+                  for (final element in selectedElements) {
+                    if (element.locked) continue;
+                    final origin =
+                        _dragOrigins[element.id] ?? Offset(element.x, element.y);
+                    var nx = _snap(origin.dx + _dragAccum.dx);
+                    var ny = _snap(origin.dy + _dragAccum.dy);
+                    if ((nx + element.width / 2 - 0.5).abs() < 0.012) {
+                      nx = 0.5 - element.width / 2;
+                      snapH = true;
+                    }
+                    if ((ny + element.height / 2 - 0.5).abs() < 0.012) {
+                      ny = 0.5 - element.height / 2;
+                      snapV = true;
+                    }
+                    element.x =
+                        nx.clamp(0.0, 1.0 - element.width).toDouble();
+                    element.y =
+                        ny.clamp(0.0, 1.0 - element.height).toDouble();
                   }
-                  if ((centerY - 0.5).abs() < 0.012) {
-                    ny = 0.5 - e.height / 2;
-                    snapV = true;
-                  }
-                  e.x = nx.clamp(0.0, 1.0 - e.width).toDouble();
-                  e.y = ny.clamp(0.0, 1.0 - e.height).toDouble();
                   _snapCenterH = snapH;
                   _snapCenterV = snapV;
                   setState(() {});
@@ -2306,6 +3038,8 @@ class _CustomTemplateEditorScreenState
           onPanEnd: zoomMode || cleanPreview
               ? null
               : (_) {
+                  _dragOrigins.clear();
+                  _dragAccum = Offset.zero;
                   if (_snapCenterH || _snapCenterV) {
                     setState(() {
                       _snapCenterH = false;
@@ -2337,7 +3071,7 @@ class _CustomTemplateEditorScreenState
                   ),
                 ),
               ),
-              if (isSelected && !e.locked && !zoomMode) ...[
+              if (isPrimary && !e.locked && !zoomMode) ...[
                 // Top-left handle
                 _resizeHandle(
                   left: -7,
@@ -2489,7 +3223,12 @@ class _CustomTemplateEditorScreenState
         : null;
 
     if (e.type.isTextLike) {
-      final displayText = e.sampleValue.isEmpty ? e.label : e.sampleValue;
+      final previewValue = e.resolveValue(
+        const {},
+        pageNumber: pageIndex + 1,
+        pageCount: template.pages.length,
+      );
+      final displayText = previewValue.isEmpty ? e.label : previewValue;
       final fontFamily = _resolveFontFamily(e, displayText);
       final hAlign = switch (e.alignment) {
         StudioTextAlignment.left => -1.0,
@@ -2613,7 +3352,11 @@ class _CustomTemplateEditorScreenState
     }
     if (e.type == StudioElementType.qrCode ||
         e.type == StudioElementType.barcode) {
-      final value = e.sampleValue;
+      final value = e.resolveValue(
+        const {},
+        pageNumber: pageIndex + 1,
+        pageCount: template.pages.length,
+      );
       return CustomPaint(
         painter: _LiveBarcodePainter(
           data: value.isEmpty ? 'RGEN' : value,
@@ -2941,6 +3684,30 @@ class _ElementPicker extends StatelessWidget {
                   onPressed: () => Navigator.pop(
                     context,
                     const _PickerSelection.block('page_frame'),
+                  ),
+                ),
+                ActionChip(
+                  avatar: const Icon(Icons.web_asset, size: 18),
+                  label: const Text('Footer + Page Numbers'),
+                  onPressed: () => Navigator.pop(
+                    context,
+                    const _PickerSelection.block('footer_block'),
+                  ),
+                ),
+                ActionChip(
+                  avatar: const Icon(Icons.pin_outlined, size: 18),
+                  label: const Text('Page Number Only'),
+                  onPressed: () => Navigator.pop(
+                    context,
+                    const _PickerSelection.block('page_number_block'),
+                  ),
+                ),
+                ActionChip(
+                  avatar: const Icon(Icons.event_outlined, size: 18),
+                  label: const Text('Date Line (auto today)'),
+                  onPressed: () => Navigator.pop(
+                    context,
+                    const _PickerSelection.block('date_line_block'),
                   ),
                 ),
               ],
