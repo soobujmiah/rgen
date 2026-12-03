@@ -2628,7 +2628,7 @@ class _CustomTemplateEditorScreenState
                         if (selectionCount > 2)
                           PopupMenuButton<bool>(
                             tooltip: 'Distribute evenly',
-                            icon: const Icon(Icons.spreadsheet),
+                            icon: const Icon(Icons.straighten),
                             onSelected: (horizontal) =>
                                 _distributeSelection(horizontal: horizontal),
                             itemBuilder: (_) => const [
